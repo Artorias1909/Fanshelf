@@ -119,7 +119,6 @@
     try { localStorage.setItem("fs-dc-tab", tab); } catch { /* private mode */ }
     if (tab === "ffnet" && !st.fandoms.length) loadFandoms();
     if (tab === "taste") renderTaste();
-    if (tab === "search") setTimeout(() => $("sr-q").focus(), 0);
     if (tab === "saved") renderSaved();
   }
   document.querySelectorAll(".dc-tabs [data-tab]").forEach(b => b.addEventListener("click", () => showTab(b.dataset.tab)));
@@ -132,7 +131,7 @@
   };
 
   let runSeq = 0;
-  async function run(specs, { labels = [], searchId = null, mode = "discover" } = {}) {
+  async function run(specs, { labels = [], searchId = null } = {}) {
     const seq = ++runSeq;                      // only the latest search may show its results
     if (!Ext.available()) {                    // the extension announces itself shortly after the page loads
       await new Promise(resolve => { const tm = setTimeout(resolve, 10000); Ext.on("ready", () => { clearTimeout(tm); resolve(); }); });
@@ -148,7 +147,7 @@
       const res = await Ext.call({ type: "discover", requests: plan.requests, urls: plan.requests.map(r => r.url),
                                    pages: Math.min(3, Math.max(...plan.requests.map(r => r.pages))) }, 15 * 60 * 1000);
       if (seq !== runSeq) return;
-      st.last = { specs, labels, searchId, mode, items: res.items, errors: res.errors || [], seedOf: plan.requests.map(r => r.spec) };
+      st.last = { specs, labels, searchId, items: res.items, errors: res.errors || [], seedOf: plan.requests.map(r => r.spec) };
       await refilter(true);
       if (searchId) loadSearches();
     } catch (e) {
@@ -172,33 +171,23 @@
   function renderResults() {
     const L = st.last, f = L.result;
     const byKey = new Map(f.items.map(r => [r.key, r]));
-    const searching = L.mode === "search";
-    const rank = {}, ranked = L.items.map((it, i) => ({ it, i, n: (rank[it.site] = (rank[it.site] || 0) + 1) }));
-    const rows = ranked.map(x => ({ ...x, r: byKey.get(`${x.it.site}:${x.it.sid}`) })).filter(x => x.r && (searching || !x.r.have));
-    const fresh = rows.filter(x => !x.r.hidden.length || (searching && x.r.have))
-      .sort(searching
-        ? (a, b) => a.n - b.n || (a.it.site === "ao3" ? -1 : 1)   // AO3 1, FF.net 1, AO3 2 … – each site's best first
-        : (a, b) => (L.newKeys.has(b.r.key) - L.newKeys.has(a.r.key)) || (b.it.seeds.length - a.it.seeds.length) || a.i - b.i);
-    const hidden = rows.filter(x => x.r.hidden.length && !(searching && x.r.have));
+    const rows = L.items.map((it, i) => ({ it, i, r: byKey.get(`${it.site}:${it.sid}`) })).filter(x => x.r && !x.r.have);
+    const fresh = rows.filter(x => !x.r.hidden.length)
+      .sort((a, b) => (L.newKeys.has(b.r.key) - L.newKeys.has(a.r.key)) || (b.it.seeds.length - a.it.seeds.length) || a.i - b.i);
+    const hidden = rows.filter(x => x.r.hidden.length);
     const errs = L.errors.map(e => e.error === "cloudflare" ? t("au.errCf", { site: e.site === "ffnet" ? "FF.net" : "AO3" })
       : e.error === "rate_limit" ? t("dc.errRate") : t("err.generic", { e: e.message || e.error }));
-    $("dc-status").replaceChildren(searching ? t("sr.summary", { n: f.counts.total, hidden: hidden.length, have: f.counts.have })
-      : t("dc.summary2", { n: f.counts.total, fresh: fresh.length, have: f.counts.have, hidden: hidden.length }),
+    $("dc-status").replaceChildren(t("dc.summary2", { n: f.counts.total, fresh: fresh.length, have: f.counts.have, hidden: hidden.length }),
       L.newKeys.size ? h("span", { class: "dc-new-n" }, " · " + t("dc.newN", { n: L.newKeys.size })) : "",
       ...errs.map(e => h("span", { class: "err" }, " · " + e)).filter(Boolean));
     const acts = [];
-    if (searching && L.specs.every(sp => sp.pages < 5) && f.counts.total >= 15) {
-      acts.push(h("button", { class: "btn small", onclick: () => run(L.specs.map(sp => ({ ...sp, pages: sp.pages + 1 })), { labels: L.labels, mode: "search" }) },
-        t("sr.more")));
-    }
-    if (!searching && fresh.length > 1) acts.push(h("button", { class: "btn small", onclick: async e => {
+    if (fresh.length > 1) acts.push(h("button", { class: "btn small", onclick: async e => {
       e.target.disabled = true;
       try { const q = await Ext.call({ type: "enqueue", source: "bulk", bulk: true, items: fresh.map(x => pick(x.it)) }); toast(t("au.queued", { n: q.added })); }
       catch (err) { toast(t("err.generic", { e: err.message })); e.target.disabled = false; }
     } }, t("au.allMissing", { n: fresh.length })));
     $("dc-result-actions").replaceChildren(...acts);
     $("dc-results").replaceChildren(...fresh.map(x => card(x.it, x.r)));
-    if (searching && !fresh.length && !hidden.length) $("dc-results").replaceChildren(h("li", { class: "muted" }, t("sr.none")));
     const box = $("dc-hidden-box");
     box.hidden = !hidden.length;
     if (hidden.length) {
@@ -214,10 +203,6 @@
 
   /** Result card: preview + "Download" + "not interested"; why it is hidden / how it was found below. */
   function card(it, r, isHidden = false) {
-    if (r.have) {
-      return PreviewCard.render(it, { kind: "have", interactive: true,
-        action: h("span", { class: "muted small dc-have" }, "✓ " + t("sr.have")) });
-    }
     const get = h("button", { class: "btn small primary", onclick: async () => {
       get.disabled = true;
       try { await Ext.call({ type: "enqueue", source: "bulk", items: [pick(it)] }); get.textContent = t("dc.queued"); }
@@ -234,7 +219,7 @@
       } catch (e) { no.disabled = false; toast(t("err.generic", { e: e.message })); }
     } }, dismissed ? "↺" : "✕");
     const L = st.last;
-    const via = L.labels.length && L.mode !== "search" ? [...new Set(it.seeds.map(i => L.labels[L.seedOf[i]]).filter(Boolean))] : [];
+    const via = L.labels.length ? [...new Set(it.seeds.map(i => L.labels[L.seedOf[i]]).filter(Boolean))] : [];
     const extra = h("div", { class: "muted small dc-via" },
       L.newKeys && L.newKeys.has(r.key) ? h("span", { class: "dc-new" }, t("dc.new")) : null,
       via.length ? t("dc.via", { seeds: via.join(", ") }) : null,
@@ -326,33 +311,6 @@
                            words_from: Number($("dc-words").value) || 0, sort: $("dc-sort").value, pages: Number($("dc-pages").value) })),
         { labels: seeds.map(sd => sd.value) });
   });
-
-  // ================================================================== search (free text, both sites)
-  /** A story link or ID → {site, sid}: AO3 works/…, FF.net s/… (also m.fanfiction.net), "ao3:123", "ffn:123". */
-  function storyRef(text) {
-    const s = text.trim();
-    let m = s.match(/archiveofourown\.org\/(?:collections\/[^/]+\/)?works\/(\d+)/i) || s.match(/^ao3[:\s#]*(\d+)$/i);
-    if (m) return { site: "ao3", sid: m[1] };
-    m = s.match(/fanfiction\.net\/s\/(\d+)/i) || s.match(/^(?:ffn|ff\.net|ffnet)[:\s#]*(\d+)$/i);
-    if (m) return { site: "ffnet", sid: m[1] };
-    return null;
-  }
-  function searchSpecs(q, pages = 1) {
-    const sites = $("sr-sites").value, complete = $("sr-status").value, out = [];
-    if (sites !== "ffnet") out.push({ site: "ao3", mode: "search", query: q, complete, pages });
-    if (sites !== "ao3") out.push({ site: "ffnet", mode: "search", keywords: q, pages, statusid: complete === "T" ? "2" : complete === "F" ? "1" : "" });
-    return out;
-  }
-  function doSearch() {
-    const q = $("sr-q").value.trim();
-    if (!q) return $("sr-q").focus();
-    const ref = storyRef(q);
-    if (ref) return void open(PreviewCard.readUrl(ref), "_blank", "noopener");
-    try { history.replaceState(null, "", `/discover?q=${encodeURIComponent(q)}`); } catch { /* ignore */ }
-    run(searchSpecs(q), { labels: [q], mode: "search" });
-  }
-  $("sr-go").classList.add("dc-go");
-  $("sr-form").addEventListener("submit", e => { e.preventDefault(); doSearch(); });
 
   // ================================================================== AO3 search
   const num = id => Math.max(0, Number($(id).value) || 0);
@@ -723,18 +681,11 @@
     await loadSearches();
     const wanted = Number(new URLSearchParams(location.search).get("search"));
     const fromLink = st.searches.find(s => s.id === wanted);
-    let tab = "search";
-    try { tab = localStorage.getItem("fs-dc-tab") || "search"; } catch { /* private mode */ }
-    const q = new URLSearchParams(location.search).get("q");
-    if (q) {
-      showTab("search");
-      $("sr-q").value = q;
-      let started = false;
-      const once = () => { if (!started) { started = true; doSearch(); } };    // "ready" may come more than once
-      if (Ext.available()) once(); else Ext.on("ready", once);
-    } else if (fromLink) {
+    let tab = "quick";
+    try { tab = localStorage.getItem("fs-dc-tab") || "quick"; } catch { /* private mode */ }
+    if (fromLink) {
       const go = () => openSearch(fromLink, true);
       if (Ext.available()) go(); else Ext.on("ready", go);
-    } else showTab(["search", "quick", "ao3", "ffnet", "saved", "taste"].includes(tab) ? tab : "search");
+    } else showTab(["quick", "ao3", "ffnet", "saved", "taste"].includes(tab) ? tab : "quick");
   })().catch(e => toast(t("err.load", { e: e.message })));
 })();

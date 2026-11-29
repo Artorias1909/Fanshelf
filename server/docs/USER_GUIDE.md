@@ -366,6 +366,22 @@ Clicking the author name opens the [author profile](#12-author-profiles); clicki
 After the first start on an existing library, the search index is built in the background. Meanwhile you see
 *search index is being built (…), simple search meanwhile* – results still work, just slower.
 
+### 10.4a Not in your library? Search the web
+
+The search field also looks on **AO3 and FF.net** – when you want it to. While you type, only your library is
+filtered; below the filters a line offers **Search “…” on AO3 and FF.net too**. Press **Enter** (or click the
+line) and Fanshelf asks both sites at once: AO3's search (title, author, tags, summary) and FF.net's (title,
+summary). The stories you don't have yet appear above your own:
+
+- the best of each site first, mixed; **More results** loads the next page of each site;
+- every story with **📖 Read** (read it without saving, see 11.1) and **Download**;
+- what you already have is left out (it's in your library below), what your exclusions hide is folded away
+  under *N hidden by your exclusions*; ✕ closes the results.
+
+Paste a **link** to a story (AO3 or FF.net) or type `ao3:12345` / `ffn:12345` and press Enter – it opens right
+away in the reader. FF.net's search can't search by author; for an author's stories use their profile. Needs
+the extension.
+
 ### 10.5 Shelves
 
 Shelves are your own collections (“To read on holiday”, “Comfort reads” …).
@@ -499,26 +515,8 @@ The reading state is **never downgraded** – a story you marked as *Read* stays
 
 ## 15. Discover: suggestions for you
 
-Open the compass icon in the library (or `/discover`). The page has six tabs. Whatever you already have is
-left out of the suggestions (the search shows it, marked), and your **exclusions** (15.5) apply to every list.
-
-### 15.0 Search
-
-The first tab is a plain search, like a search engine for fanfiction: type a title, an author or a few words and
-press **Search**. Fanshelf asks **AO3** (title, author, tags, summary – best match first) and **FF.net** (title,
-summary) at the same time and shows the results mixed: the best of each site first. Choose **AO3 + FF.net**,
-only one site, and complete/in progress next to the field; **More results** loads the next page of each site.
-
-- Every result has **📖 Read** (read it without saving, see 11.1) and **Download**.
-- Stories you already have are listed with **✓ in your library**.
-- Your exclusions apply here too; what they hide is listed under *N hidden* below the results.
-- Paste a **link** to a story (AO3 or FF.net) – or type `ao3:12345` / `ffn:12345` – and it opens right away in
-  the reader.
-- From the library: type in the search field and click the 🌐 globe next to it – the same words are searched
-  online.
-
-FF.net's search can't search by author; for an author's stories open their profile in the library or their
-page on the site.
+Open the compass icon in the library (or `/discover`). The page has five tabs. Whatever you already have is
+always left out, and your **exclusions** (15.5) apply to every list.
 
 ### 15.1 Quick start
 

@@ -59,6 +59,7 @@ function page(url) {
       "/works/8001": () => ao3Work(8001, "Aus dem Verlauf", "leser2", 2),
       "/works/9001": () => ao3Work(9001, "Vorschlag Eins", "fremd", 1),
       "/works/9201": () => ao3Work(9201, "Vorschau AO3", "fremd", 3),
+      "/works/9301": () => ao3Work(9301, "Drachenfeuer", "sucher", 2),
     };
     // start page with a logged-in user and their history (for the import)
     if (u.pathname === "/") {
@@ -613,35 +614,42 @@ lib.upsert_story(dict(site="ao3", sid="7001", url="https://archiveofourown.org/w
     assert.strictEqual((await fetch(`${server.base}/static/sub/app.css`)).status, 404, "only the fonts subfolder");
     console.log("✓ Designs: picker (classic/arcane/starlight), theme + effects, remembered, reader Aa menu, fonts served");
 
-    // ================= 16b) online search: AO3 + FF.net at once, links open the reader =================
+    // ================= 16b) library search → also on the web (AO3 + FF.net) =================
     const lq = await ext.openLibrary("/");
-    lq.$("#q").value = "Drachen"; lq.$("#q").dispatchEvent(new lq.w.Event("input"));
-    assert.strictEqual(lq.$("#q-online").getAttribute("href"), "/discover?q=Drachen", "🌐 takes the library search along");
     await until(() => lq.text("#count"), 4000, "library loaded");
-    await sleep(300);
-    lq.close();
-    const sr = await ext.openLibrary("/discover?q=Drachen");
-    await until(() => sr.text("#dc-status").includes("gefunden"), 8000, "search ran: " + sr.text("#dc-status"));
+    const type = v => { lq.$("#q").value = v; lq.$("#q").dispatchEvent(new lq.w.Event("input")); };
+    const enter = () => lq.$("#q").dispatchEvent(new lq.w.KeyboardEvent("keydown", { key: "Enter" }));
+    type("Drachen");
+    assert(lq.text("#online-box").includes("„Drachen“ auch auf AO3 und FF.net suchen"), lq.text("#online-box"));
+    assert(!log.some(e => e.url.includes("/works/search") || e.url.includes("/search/?")), "nothing sent while typing");
+    enter();
+    await until(() => lq.$$("#online-box .online-title").length >= 3, 8000, "online results: " + lq.text("#online-box"));
     assert(log.some(e => e.url.startsWith(`${AO3}/works/search?work_search%5Bquery%5D=Drachen`)), "AO3 search address");
     assert(log.some(e => e.url.startsWith(`${FFN}/search/?ready=1&keywords=Drachen&type=story`)), "FF.net search address");
-    await until(() => sr.$$("#dc-results .online-title").length >= 4, 4000, "results: " + sr.text("#dc-status") + " | " + sr.text("#dc-results"));
-    const titles = sr.$$("#dc-results .online-title").map(a => a.textContent);
-    assert.deepStrictEqual(titles, ["Drachenfeuer", "Drache Ffn Eins", "Quills Erstes", "Drache Ffn Zwei"], "each site's best first, interleaved");
-    const owned = sr.$$("#dc-results .online-card").find(c => c.textContent.includes("Quills Erstes"));
-    assert(owned.textContent.includes("in deiner Bibliothek") && !owned.querySelector(".oc-head button.primary"), "owned works shown as such");
-    assert.strictEqual(sr.$$("#dc-results .oc-read")[1].getAttribute("href"), "/read?site=ffnet&sid=7301");
-    assert(sr.text("#dc-hidden-sum").includes("1"), "slash hidden by the exclusions: " + sr.text("#dc-hidden-sum"));
-    // a link opens the reader right away
+    const found = lq.$$("#online-box > .on-panel > .online-list .online-title").map(a => a.textContent);
+    assert.deepStrictEqual(found, ["Drachenfeuer", "Drache Ffn Eins", "Drache Ffn Zwei"], "each site's best first, without what you have");
+    assert(lq.text("#online-box .on-head").includes("3 neu · 1 hast du schon · 1 ausgeblendet"), lq.text("#online-box .on-head"));
+    assert(lq.text("#online-box details summary").includes("1 durch deine Ausschlüsse ausgeblendet"));
+    assert.strictEqual(lq.$$("#online-box .oc-read")[1].getAttribute("href"), "/read?site=ffnet&sid=7301", "read without saving");
+    const getBtn = lq.$$("#online-box .online-card")[0].querySelector(".oc-head button.primary");
+    getBtn.click();
+    await until(() => getBtn.textContent.includes("eingereiht"), 3000, "queued from the search");
+    await ext.bg.queue.whenIdle();
+    assert((await server.api("GET", "/api/stories")).some(x => x.sid === "9301"), "downloaded from the web search");
+    // a link or ID opens the reader
     const opened = [];
-    sr.w.open = u => { opened.push(u); return null; };
-    sr.$("#sr-q").value = "https://www.fanfiction.net/s/7201/1/Vorschau";
-    sr.$("#sr-form").dispatchEvent(new sr.w.Event("submit", { cancelable: true }));
-    sr.$("#sr-q").value = "ao3:9201";
-    sr.$("#sr-form").dispatchEvent(new sr.w.Event("submit", { cancelable: true }));
+    lq.w.open = u => { opened.push(u); return null; };
+    type("https://www.fanfiction.net/s/7201/1/Vorschau");
+    assert(lq.text("#online-box").includes("Story 7201 von FF.net zum Lesen öffnen"), lq.text("#online-box"));
+    enter();
+    type("ao3:9201"); enter();
     assert.deepStrictEqual(opened, ["/read?site=ffnet&sid=7201", "/read?site=ao3&sid=9201"]);
-    assert.deepStrictEqual(sr.errors, []);
-    sr.close();
-    console.log("✓ Online search: AO3 + FF.net at once, interleaved, owned works marked, exclusions apply, links open the reader, 🌐 from the library");
+    type("");
+    assert(lq.$("#online-box").hidden, "empty search → nothing offered");
+    assert.deepStrictEqual(lq.errors, []);
+    await sleep(300);
+    lq.close();
+    console.log("✓ Library search → also on the web: only on Enter, AO3 + FF.net interleaved, without owned ones, exclusions folded, read/download, links open the reader");
 
     // ================= 17) read before saving (preview) =================
     const ffnLog = () => log.map(e => e.url).filter(u => u.includes("/s/7201/"));

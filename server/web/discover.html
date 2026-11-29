@@ -23,24 +23,12 @@
   <p id="dc-oldext" class="err" data-i18n="dc.oldExtNote" hidden></p>
 
   <nav class="dc-tabs" role="tablist">
-    <button role="tab" data-tab="search" data-i18n="dc.tab.search"></button>
     <button role="tab" data-tab="quick" data-i18n="dc.tab.quick"></button>
     <button role="tab" data-tab="ao3" data-i18n="dc.tab.ao3"></button>
     <button role="tab" data-tab="ffnet" data-i18n="dc.tab.ffnet"></button>
     <button role="tab" data-tab="saved"><span data-i18n="dc.tab.saved"></span> <span id="dc-saved-badge" class="dc-badge" hidden></span></button>
     <button role="tab" data-tab="taste" data-i18n="dc.tab.taste"></button>
   </nav>
-
-  <!-- search: free text on AO3 and FF.net at once (or a link/ID → open it right away) -->
-  <section class="dc-panel" data-panel="search" hidden>
-    <form id="sr-form" class="st-card dc-search">
-      <input id="sr-q" type="search" class="dc-input" autocomplete="off" data-i18n-placeholder="sr.ph">
-      <select id="sr-sites"><option value="both" data-i18n="sr.both"></option><option value="ao3">AO3</option><option value="ffnet">FanFiction.net</option></select>
-      <select id="sr-status"><option value="" data-i18n="dc.all"></option><option value="T" data-i18n="status.complete"></option><option value="F" data-i18n="status.in_progress"></option></select>
-      <button class="btn primary" id="sr-go" data-i18n="sr.go"></button>
-    </form>
-    <p class="muted small sr-hint" data-i18n="sr.hint"></p>
-  </section>
 
   <!-- quick start: starting points from the library -->
   <section class="dc-panel" data-panel="quick">

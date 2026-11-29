@@ -1,19 +1,11 @@
 "use strict";
 /**
- * Library: the 🌐 online-search button next to the search field, and the row "Read, not saved" – stories opened in the reader without saving them (previews, see
+ * Library: row "Read, not saved" – stories opened in the reader without saving them (previews, see
  * core/db_preview.py). Continue reading, save (through the extension's queue) or forget them.
  * Hidden when there are none (and on the home network).
  */
 (() => {
   const { api, h, toast, SITE } = FS;
-  // 🌐 next to the search field: the same words as an online search on AO3 + FF.net (Discover → Search)
-  const online = document.getElementById("q-online"), q = document.getElementById("q");
-  if (online && q) {
-    const sync = () => { online.href = q.value.trim() ? `/discover?q=${encodeURIComponent(q.value.trim())}` : "/discover"; };
-    q.addEventListener("input", sync);
-    sync();
-  }
-
   const box = document.getElementById("preview-row");
   if (!box || FS.readonly) return;
 

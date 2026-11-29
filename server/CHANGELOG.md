@@ -5,12 +5,12 @@ numbers; where possible they are kept in step (server 4.7.0, extension 4.6.0).
 
 ## 4.7.0 (server) / 4.6.0 (extension) – Search online, read before saving
 
-- **Search on AO3 and FF.net from Fanshelf:** new first tab **Search** in Discover – one field, both sites at
-  once (AO3's search box: title, author, tags, summary; FF.net's keyword search), results interleaved by each
-  site's ranking, owned works marked, exclusions applied (hidden ones folded), “More results”. A pasted story
-  link or `ao3:123` / `ffn:123` opens it in the reader directly. 🌐 next to the library's search field searches
-  the same words online. Spec `{site: "ao3", mode: "search", query}`; the extension accepts `/works/search`.
-
+- **The library's search also searches the web:** type as usual (only the library is filtered); Enter or the
+  offered line “Search … on AO3 and FF.net too” asks both sites at once (AO3's search box: title, author, tags,
+  summary; FF.net's keyword search). The stories you don't have yet appear above your own – interleaved by each
+  site's ranking, exclusions folded away, “More results” – each with 📖 Read and Download. A pasted story link
+  or `ao3:123` / `ffn:123` opens it in the reader. Nothing is sent while typing. Spec
+  `{site: "ao3", mode: "search", query}`; the extension accepts `/works/search` (`web/online-search.js`).
 - **📖 Read** on suggestions in Discover and on an author's works under “Available online”: opens the story in
   Fanshelf's reader without saving it. Chapters are loaded when needed (AO3: the whole work at once, FF.net
   chapter by chapter, the next one in advance) and kept temporarily on the server.
@@ -21,7 +21,7 @@ numbers; where possible they are kept in step (server 4.7.0, extension 4.6.0).
   takes the preview's reading position over. Extension: message `preview`, queue option `seed`.
 - Preview cards: header as a flex row (room for the read link).
 - Tests: preview API and clean-up, AO3 free-text search spec (Python); end-to-end flow for FF.net and AO3
-  (reader, library row, saving) and for the online search.
+  (reader, library row, saving) and for the web search from the library.
 - Discover: the status line no longer shows a stray “null”.
 
 ## 4.6.1 (server) / 4.5.0 (extension) – Chrome
