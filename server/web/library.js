@@ -41,6 +41,13 @@
 
   // ---------------------------------------------------------------- filter controls
   const controls = ["q", "f-site", "f-fandom", "f-author", "f-series", "f-status", "f-shelf", "f-rating", "f-read", "f-fav", "f-new", "sort"];
+  // the logo on the other pages links to /?reset=1: start without filters (the sort order stays)
+  if (new URLSearchParams(location.search).has("reset")) {
+    save("fs-lib-filters", { sort: store("fs-lib-filters", {}).sort });
+    const url = new URL(location.href);
+    url.searchParams.delete("reset");
+    history.replaceState(null, "", url);
+  }
   const savedFilters = store("fs-lib-filters", {});
   let pendingAuthor = new URLSearchParams(location.search).get("author");   // the link /?author=… takes precedence
 
@@ -56,6 +63,31 @@
     else if (id === "f-author") el.addEventListener("change", () => setAuthorFilter(el.value));
     else el.addEventListener("change", render);
   }
+
+  /** Logo: remove every filter and the search (the sort order stays) and go to the top. */
+  function resetFilters() {
+    for (const id of controls) {
+      if (id === "sort") continue;
+      const el = $(id);
+      if (el.type === "checkbox") el.checked = false;
+      else el.value = el.tagName === "SELECT" ? (el.options[0] ? el.options[0].value : "") : "";
+    }
+    $("f-fulltext").checked = false;
+    tagFilter = null;
+    clearTimeout(searchTimer);
+    $("q").dispatchEvent(new Event("input"));            // the web search offer below the field closes too
+    clearTimeout(searchTimer);
+    const url = new URL(location.href);
+    url.search = "";
+    history.replaceState(null, "", url);
+    render();
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+  document.querySelector(".topbar .brand").addEventListener("click", e => {
+    if (e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey) return;   // a new tab stays a normal link
+    e.preventDefault();
+    resetFilters();
+  });
 
   $("f-fulltext").addEventListener("change", () => ($("f-fulltext").checked ? fulltext() : render()));
   $("q").addEventListener("keydown", e => { if (e.key === "Enter" && $("f-fulltext").checked) { clearTimeout(searchTimer); fulltext(); } });

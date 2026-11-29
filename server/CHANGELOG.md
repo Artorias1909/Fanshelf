@@ -29,6 +29,8 @@ numbers; where possible they are kept in step (server 4.7.0, extension 4.6.0).
 - Tests: preview API and clean-up, AO3 free-text search spec (Python); end-to-end flow for FF.net and AO3
   (reader, library row, saving) and for the web search from the library.
 - Discover: the status line no longer shows a stray “null”.
+- A click on the **Fanshelf logo** removes every filter and the search in the library (the sort order stays); on
+  the other pages the logo opens the library that way (`/?reset=1`).
 
 ## 4.6.1 (server) / 4.5.0 (extension) – Chrome
 

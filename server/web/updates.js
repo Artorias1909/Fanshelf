@@ -30,6 +30,7 @@
 
   async function render() {
     try { st = await api("GET", "/api/update"); } catch { return; }      // older server
+    if (typeof document === "undefined" || !bar.isConnected) return;     // the page was closed meanwhile
     const out = [];
     if (!st.notice_ack && st.enabled) {
       const ack = async enabled => { st = await api("POST", "/api/update/notice", { enabled }); render(); if (!enabled) toast(t("up.offToast")); };
@@ -50,6 +51,7 @@
     settingsInfo();
     if (st.enabled && st.ext_latest && st.ext_latest !== st.ext_dismissed) {
       const have = await extVersion();
+      if (typeof document === "undefined" || !bar.isConnected) return;
       if (have && newer(st.ext_latest, have)) {
         bar.append(notice("upd-ext", h("span", {}, h("b", {}, t("up.extNew", { v: st.ext_latest })), " ", t("up.have", { v: have }), " · ", t("up.extHow")),
           h("button", { class: "btn small ghost", onclick: async () => {

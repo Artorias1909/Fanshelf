@@ -318,6 +318,7 @@ Open `http://127.0.0.1:7341/`.
 
 | Element | What it does |
 |---|---|
+| **Fanshelf** logo | Removes every filter and the search (the sort order stays) and goes to the top – from the other pages it opens the library that way |
 | Search box | Searches title, author, fandom and tags as you type |
 | **In text** | Switches to full-text search in all chapters (see 10.4) |
 | Download icon | **Download queue** |

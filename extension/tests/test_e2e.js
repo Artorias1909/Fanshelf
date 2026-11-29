@@ -646,6 +646,16 @@ lib.upsert_story(dict(site="ao3", sid="7001", url="https://archiveofourown.org/w
     assert.deepStrictEqual(opened, ["/read?site=ffnet&sid=7201", "/read?site=ao3&sid=9201"]);
     type("");
     assert(lq.$("#online-box").hidden, "empty search → nothing offered");
+    // the logo removes every filter (the sort order stays)
+    lq.$("#f-site").value = "ao3"; lq.$("#f-site").dispatchEvent(new lq.w.Event("change"));
+    lq.$("#f-fav").checked = true; lq.$("#f-fav").dispatchEvent(new lq.w.Event("change"));
+    lq.$("#sort").value = "title"; lq.$("#sort").dispatchEvent(new lq.w.Event("change"));
+    type("Drachen");
+    lq.$(".topbar .brand").dispatchEvent(new lq.w.MouseEvent("click", { bubbles: true, cancelable: true, button: 0 }));
+    assert.deepStrictEqual([lq.$("#q").value, lq.$("#f-site").value, lq.$("#f-fav").checked, lq.$("#sort").value], ["", "", false, "title"]);
+    assert(lq.$("#online-box").hidden, "web search offer closed");
+    const kept = JSON.parse(lq.w.localStorage.getItem("fs-lib-filters"));
+    assert.deepStrictEqual([kept.q, kept["f-site"], kept["f-fav"]], ["", "", false], "remembered without filters");
     assert.deepStrictEqual(lq.errors, []);
     await sleep(300);
     lq.close();
