@@ -27,6 +27,7 @@ import gzip
 import hashlib
 import secrets
 import socket
+import socketserver
 import sys
 import threading
 import time
@@ -64,7 +65,7 @@ def default_data_dir():
 
 
 class Server(ThreadingHTTPServer):
-    """HTTP server that never shares its port.
+    """HTTP server that never shares its port and starts without a DNS lookup.
 
     ``http.server`` sets SO_REUSEADDR. On Windows that lets a second process bind the same port and silently
     steal requests, so there the port is claimed exclusively instead (SO_EXCLUSIVEADDRUSE)."""
@@ -74,7 +75,11 @@ class Server(ThreadingHTTPServer):
     def server_bind(self):
         if os.name == "nt" and hasattr(socket, "SO_EXCLUSIVEADDRUSE"):
             self.socket.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
-        super().server_bind()
+        # Like HTTPServer.server_bind, but without socket.getfqdn(): that reverse lookup can hang for seconds
+        # (macOS/mDNS, unusual DNS setups) and the name is never used.
+        socketserver.TCPServer.server_bind(self)
+        host, port = self.server_address[:2]
+        self.server_name, self.server_port = host, port
 
 
 def setup_output(data_dir: Path):
