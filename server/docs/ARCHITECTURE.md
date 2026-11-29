@@ -363,11 +363,20 @@ All responses are JSON (except pages, static files and EPUB). Errors: `{"error":
 | GET | `/api/lan` (**token**) | `{enabled, running, port, https, fingerprint, error, user, password, urls, opds, sync, sync_enabled, devices:[{device, last}]}` |
 | GET | `/api/crawl/queue?limit=40` | `{total_due, items:[…], series_fetched:{id: ts}, series_max_age}` (limit 1–500) |
 | GET | `/api/crawl/status` | `{report, extension_seen, due}` |
+| GET | `/api/previews` | open previews (read, not saved) `[{site, sid, title, author, fandoms, words, status, chapter_count, cached, progress_chapter, progress_pos, accessed_at}]`, newest first |
+| GET | `/api/previews/<site>/<sid>` | the preview shaped like `/api/stories/<id>` (`preview: true`, `chapters: [{idx, title, words, cached}]`) – or `{saved_id}` once the story is in the library; 404 `preview_missing` |
+| GET | `/api/previews/<site>/<sid>/chapters/<i>` | `{index, title, html}`; 404 `chapter_missing` (→ the reader asks the extension) |
+| GET | `/api/previews/<site>/<sid>/seed` | `{chapter_count, chapters: [{title, html}]}` – chapters 1… without gaps, never the last one; the queue takes them over when it downloads the story from FF.net |
 
 > Reading endpoints need no token because the server only listens on 127.0.0.1 and the host check rejects
 > foreign websites. Without CORS headers, a foreign page cannot read the responses anyway.
 
 ### Writing (token required)
+
+Read before saving (see `core/db_preview.py`): `PUT /api/previews/<site>/<sid>` `{title, author, …, chapter_titles, chapter_count, chapters: [{index, title, html}]}`
+stores metadata and/or chapters (sanitized) → `{site, sid, chapter_count, cached}`; `POST …/progress` `{chapter, pos}`;
+`DELETE /api/previews/<site>/<sid>` forgets one. `POST /api/stories` for the same source takes the preview's
+reading position over (for a new story) and removes the preview. Previews unopened for 14 days are removed.
 
 | Method | Path | Body → response |
 |---|---|---|
@@ -550,6 +559,7 @@ becomes `{__fanshelfError: "message"}`, which `FanshelfMsg.send` / `sendTab` thr
 | `queueClear` / `queueCancel` | content.js, app | `true` |
 | `authorWorks` | app (author profile) | `{items, errors}`; `items` as below; progress via `scanProgress` |
 | `importSource` | app (Import) | `{source, user, items}` or `{items: [], error: "login"\|…}`; sources `ao3-history, ao3-later, ffn-favorites, ffn-follows` |
+| `preview` | app (reader) | `{site, sid, index}` → the server's preview state; AO3: the whole work, FF.net: the page of chapter `index` (0-based); one request at a time per site, FF.net ≥ 1.5 s apart; errors as their kind (`login`, `not_found`, `cloudflare`, …) |
 | `discover` | app (Discover), crawler | `{requests: [{url, pages}]}` (older form `{urls, pages}`) → `{items (with seeds = request indexes), errors}`; only AO3 tag/search pages, FF.net fandom lists and FF.net's search, 1–5 pages |
 | `ffnFandom` | app (Discover) | `{sid}` → `{name, url}` – the fandom page of a saved FF.net story (breadcrumb) |
 | `ffnFilters` | app (Discover) | `{url}` → `{url, name, category_id, fields: {srt, t, g1, …: [{value, label}]}, characters, worlds, pairing}` |

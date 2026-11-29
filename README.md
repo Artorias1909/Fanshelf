@@ -136,6 +136,9 @@ Fanshelf has two parts that work together:
 - Reading position saved per story; **← →** switch chapters; chapters that are new since your last visit are
   marked (**Read from chapter N**).
 - **Bookmarks** with note and quote (🔖, key **B**).
+- **Read before saving:** **📖 Read** on suggestions and on an author's other works opens a story straight in the
+  reader; chapters load as you go, your place is kept, and **Save to Fanshelf** adds it to the library at that
+  place. Opened-but-unsaved stories wait in a **Read, not saved** row for 14 days.
 - **Privacy:** images from other servers inside a fic only load when you click them; no referrer is sent.
 - **Three designs**, each in light, sepia and dark:
   - **Classic** – calm and plain.

@@ -604,6 +604,42 @@ class Handler(BaseHTTPRequestHandler):
         self.lib.undismiss(site, str(sid))
         self._send(200, {"ok": True})
 
+    # ------------------------------------------------------------------ read before saving (previews)
+    @route("GET", r"/api/previews")
+    def previews_list(self, query):
+        """Open previews (read, not saved), newest first."""
+        self._send(200, self.lib.list_previews())
+
+    @route("GET", r"/api/previews/(ao3|ffnet)/(\d+)")
+    def preview_get(self, site, sid, query):
+        """A preview shaped like a story – or ``{saved_id}`` once it is in the library; 404 ``preview_missing``."""
+        self._send(200, self.lib.get_preview(site, sid))
+
+    @route("PUT", r"/api/previews/(ao3|ffnet)/(\d+)")
+    def preview_put(self, site, sid, query):
+        """The extension stores metadata and/or chapters of a preview (see ``db_preview.put_preview``)."""
+        self._send(200, self.lib.put_preview(site, sid, self._json_body()))
+
+    @route("DELETE", r"/api/previews/(ao3|ffnet)/(\d+)")
+    def preview_delete(self, site, sid, query):
+        self._send(200, {"ok": self.lib.delete_preview(site, sid)})
+
+    @route("GET", r"/api/previews/(ao3|ffnet)/(\d+)/chapters/(\d+)")
+    def preview_chapter(self, site, sid, idx, query):
+        """One loaded chapter ``{index, title, html}``; 404 ``chapter_missing`` → the reader asks the extension."""
+        self._send(200, self.lib.get_preview_chapter(site, sid, idx))
+
+    @route("POST", r"/api/previews/(ao3|ffnet)/(\d+)/progress")
+    def preview_progress(self, site, sid, query):
+        """Reading position ``{chapter, pos}`` in a preview."""
+        p = self._json_body()
+        self._send(200, {"ok": self.lib.set_preview_progress(site, sid, int(p.get("chapter") or 0), float(p.get("pos") or 0))})
+
+    @route("GET", r"/api/previews/(ao3|ffnet)/(\d+)/seed")
+    def preview_seed(self, site, sid, query):
+        """Chapters loaded so far that a download can take over (from chapter 1 on, without gaps)."""
+        self._send(200, self.lib.preview_seed(site, sid))
+
     @route("GET", r"/api/searches")
     def searches_list(self, query):
         self._send(200, self.lib.list_searches())

@@ -11,6 +11,8 @@
 const PreviewCard = (() => {
   const { h, fmtNum } = FS;
 
+  /** Fanshelf's reader for a work that isn't saved ("read before saving"). */
+  const readUrl = it => `/read?site=${encodeURIComponent(it.site)}&sid=${encodeURIComponent(it.sid)}`;
   const workUrl = it => it.site === "ao3" ? `https://archiveofourown.org/works/${it.sid}` : `https://www.fanfiction.net/s/${it.sid}/1/`;
 
   /** Rating as a colored badge (level via FS.ratingLevel). */
@@ -40,9 +42,10 @@ const PreviewCard = (() => {
    * @param {Node}   [opts.extra]   extra line below the key facts (e.g. "found via …")
    * @param {boolean} [opts.showAuthor=true] author in the key facts (redundant in the author profile)
    * @param {boolean} [opts.interactive=false] pairings, characters and tags as clickable chips (see chips)
+   * @param {boolean} [opts.read=true] "Read" link: opens the work in Fanshelf's reader without saving it (new tab)
    * @returns {HTMLLIElement}
    */
-  function render(it, { action, kind = "", chapters, extra, showAuthor = true, interactive = false } = {}) {
+  function render(it, { action, kind = "", chapters, extra, showAuthor = true, interactive = false, read = true } = {}) {
     const p = it.preview;
     const meta = [
       it.fandoms && it.fandoms.length ? [...new Set(it.fandoms.map(Authors.fandomBase))].join(", ") : null,
@@ -62,6 +65,8 @@ const PreviewCard = (() => {
         h("span", { class: `qtag site-${it.site}` }, it.site === "ao3" ? "AO3" : "FFN"),
         p ? rating(p.rating) : null,
         h("a", { class: "online-title", href: workUrl(it), target: "_blank", rel: "noopener" }, it.title || `#${it.sid}`),
+        read ? h("a", { class: "btn small ghost oc-read", href: readUrl(it), target: "_blank", rel: "noopener",
+                        title: t("pv.readTitle") }, t("pv.read")) : null,
         action || h("span")),
       h("div", { class: "muted small oc-meta" }, meta),
       extra || null);
@@ -81,5 +86,5 @@ const PreviewCard = (() => {
     return card;
   }
 
-  return { render, rating, chips, workUrl };
+  return { render, rating, chips, workUrl, readUrl };
 })();

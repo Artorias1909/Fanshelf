@@ -205,8 +205,10 @@ dialog form { display: grid; gap: .55rem; }
 .online-list { list-style: none; margin: .5rem 0 0; padding: 0; display: grid; gap: .5rem; max-height: 640px; overflow: auto; }
 .online-row { padding: .6rem .75rem; border-radius: 10px; background: var(--bg); border: 1px solid var(--line); }
 .online-row.update { box-shadow: inset 3px 0 0 var(--ffnet); }
-.oc-head { display: grid; grid-template-columns: auto auto minmax(0, 1fr) auto; align-items: center; gap: .55rem; }
-.oc-head > :first-child + :not(.rating) { grid-column: span 2; }       /* without rating badge */
+.oc-head { display: flex; align-items: center; gap: .55rem; }
+.oc-head > .online-title { flex: 1 1 auto; min-width: 0; }
+.oc-head > * { flex: 0 0 auto; }
+.oc-read { text-decoration: none; }
 .oc-meta { margin-top: .25rem; }
 .oc-warn { margin-top: .3rem; color: #b3261e; }
 .oc-row { display: grid; grid-template-columns: 6.5rem minmax(0, 1fr); gap: .5rem; align-items: baseline; margin-top: .35rem; }
@@ -526,3 +528,16 @@ body.mode-scroll { overflow-anchor: none; }   /* reader.js keeps the reading pos
 [data-preview="starlight"] .look-swatch i:nth-of-type(1) { background: #7ee0c8; }
 [data-preview="starlight"] .look-swatch i:nth-of-type(2) { background: #b892ff; }
 [data-preview="starlight"] .look-swatch i:nth-of-type(3) { background: #f4c2d7; }
+
+/* read before saving (reader + library row) */
+.pv-banner { border-style: dashed; }
+.pv-loading { padding: 2rem 0; text-align: center; }
+body.previewing #r-save { white-space: nowrap; }
+.pv-row { margin: 1rem 1.4rem 0; }
+.pv-row h3 { margin: 0 0 .4rem; font: 600 .8rem/1 var(--font-ui); text-transform: uppercase; letter-spacing: .05em; color: var(--muted); }
+.pv-list { list-style: none; margin: 0; padding: 0; display: flex; gap: .5rem; overflow-x: auto; padding-bottom: .3rem; }
+.pv-item { flex: 0 0 15rem; padding: .55rem .7rem; border: 1px dashed var(--line); border-radius: 10px; background: var(--bg); }
+.pv-item a.pv-title { display: block; color: var(--text); text-decoration: none; font-family: var(--font-display);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pv-item a.pv-title:hover { color: var(--accent); }
+.pv-item .pv-acts { display: flex; gap: .3rem; margin-top: .4rem; }

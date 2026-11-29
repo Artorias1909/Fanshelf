@@ -421,6 +421,24 @@ Open a story with **Read** on its card.
   Click **🖼 Load image from {host}** to show one. To always load them: **Settings** → **Privacy** →
   **always load**.
 
+### 11.1 Reading without saving
+
+Not sure yet whether a story is for you? Read it in Fanshelf first and save it only if you like it.
+
+- **📖 Read** appears on every suggestion in **Discover** and on the works under **Available online** in an
+  author's profile. It opens the story in a new tab in the reader – with your design, font and dark mode.
+- A notice at the top says **Not saved yet**. Chapters are loaded from the site when you get to them (the
+  extension does it with your login, like a normal visit): AO3 sends the whole work at once, FF.net one chapter
+  at a time – the next one is fetched in advance while you read. Everything else in the reader works the same,
+  except bookmarks.
+- **Save to Fanshelf** (top right) adds the story to your library through the normal download queue and then
+  switches to the saved story **at the place where you are**. FF.net chapters you already read are not loaded
+  again.
+- In the library, **Read, not saved** above your stories lists what you opened this way: **Continue**,
+  **Save to Fanshelf** or ✕ to forget it. Stories nobody opened for 14 days disappear by themselves.
+- Needs the extension (version 4.6.0 or newer). On the home network (phone, e-reader) only saved stories can be
+  read.
+
 ## 12. Author profiles
 
 Click an author's name on a card (or open `http://127.0.0.1:7341/?author=NAME`). Above the filtered list you

@@ -351,6 +351,46 @@ class ServerTest(unittest.TestCase):
                      chapters=[{"title": f"K{i}", "html": f"<p>{t}</p>"} for i, t in enumerate(chapters)], **kw)
         return json.loads(self.req("POST", "/api/stories", story)[1])["id"]
 
+    def test_preview_api(self):
+        """Read before saving: the extension stores pages, the reader reads them, saving takes the position over."""
+        j = lambda *a: json.loads(self.req(*a)[1])  # noqa: E731
+        base = "/api/previews/ffnet/770001"
+        st, raw, _ = self.req("GET", base)
+        self.assertEqual((st, json.loads(raw)["code"]), (404, "preview_missing"))
+        meta = {"title": "Preview Story", "author": "P", "fandoms": ["Harry Potter"], "status": "in_progress",
+                "url": "https://www.fanfiction.net/s/770001/1/", "chapter_titles": ["Eins", "Zwei", "Drei"], "chapter_count": 3,
+                "chapters": [{"index": 0, "title": "Eins", "html": "<p>Erstes <script>alert(1)</script>Kapitel</p>"}]}
+        self.assertEqual(self.req("PUT", base, meta, token=False)[0], 401, "storing needs the token")
+        self.assertEqual(self.req("PUT", "/api/previews/ffnet/770002", {"chapters": [{"index": 0, "html": "x"}]})[0], 400,
+                         "the first part needs the metadata")
+        self.assertEqual(j("PUT", base, meta)["cached"], [0])
+        pv = j("GET", base)
+        self.assertTrue(pv["preview"])
+        self.assertEqual([c["title"] for c in pv["chapters"]], ["Eins", "Zwei", "Drei"])
+        self.assertEqual([c["cached"] for c in pv["chapters"]], [True, False, False])
+        self.assertEqual(j("GET", base + "/chapters/0")["html"], "<p>Erstes Kapitel</p>", "sanitized")
+        st, raw, _ = self.req("GET", base + "/chapters/1")
+        self.assertEqual((st, json.loads(raw)["code"]), (404, "chapter_missing"))
+        j("PUT", base, {"chapters": [{"index": 1, "title": "", "html": "<p>Zwei</p>"}]})
+        self.assertTrue(j("POST", base + "/progress", {"chapter": 1, "pos": 0.5})["ok"])
+        self.assertEqual(j("GET", base + "/seed"), {"chapter_count": 3, "chapters": [
+            {"title": "Eins", "html": "<p>Erstes Kapitel</p>"}, {"title": "Zwei", "html": "<p>Zwei</p>"}]})
+        listed = j("GET", "/api/previews")
+        self.assertEqual([(p["sid"], p["cached"], p["progress_chapter"]) for p in listed], [("770001", 2, 1)])
+        self.assertFalse(any(s["sid"] == "770001" for s in j("GET", "/api/stories")), "not in the library")
+        # saving it: the new story starts at the preview's position, the preview is gone
+        story = dict(SAMPLE, site="ffnet", sid="770001", url=meta["url"], title="Preview Story",
+                     chapters=[{"title": f"K{i}", "html": f"<p>{i}</p>"} for i in range(3)])
+        sid = json.loads(self.req("POST", "/api/stories", story)[1])["id"]
+        saved = j("GET", f"/api/stories/{sid}")
+        self.assertEqual((saved["progress_chapter"], saved["progress_pos"]), (1, 0.5))
+        self.assertEqual(j("GET", base), {"saved_id": sid}, "the reader switches to the saved story")
+        self.assertEqual(j("GET", "/api/previews"), [])
+        # forget
+        j("PUT", "/api/previews/ao3/770003", {"title": "Other", "chapters": [{"index": 0, "html": "<p>a</p>"}]})
+        self.assertTrue(j("DELETE", "/api/previews/ao3/770003")["ok"])
+        self.assertEqual(self.req("GET", "/api/previews/ao3/770003")[0], 404)
+
     def test_discover_api(self):
         """Taste profile, filtering loaded lists, "not interested", saved searches with new hits."""
         j = lambda *a: json.loads(self.req(*a)[1])  # noqa: E731
@@ -1081,6 +1121,20 @@ class KosyncTest(unittest.TestCase):
 
 class LibraryUnitTest(unittest.TestCase):
     """Library behaviour without the HTTP server: settings cache, backups without the lock."""
+
+    def test_preview_cleanup(self):
+        """Previews nobody opened for 14 days disappear; a story that is only linked (crosspost) removes it too."""
+        from core import db_preview
+        with temp_dir() as d:
+            lib = Library(f"{d}/lib.db")
+            lib.put_preview("ao3", "1", {"title": "Old", "chapters": [{"index": 0, "html": "<p>a</p>"}]})
+            lib.put_preview("ao3", "2", {"title": "New", "chapters": [{"index": 0, "html": "<p>b</p>"}]})
+            with lib.lock, lib.conn:
+                lib.conn.execute("UPDATE preview_stories SET accessed_at = accessed_at - ? WHERE sid='1'",
+                                 (db_preview.PREVIEW_DAYS * 86400 + 60,))
+                self.assertEqual(lib._preview_cleanup(), 1)
+            self.assertEqual([p["sid"] for p in lib.list_previews()], ["2"])
+            lib.close()
 
     def test_settings_cache_and_backup(self):
         import threading

@@ -7,6 +7,12 @@
  * Address: /read?id=<id>[&ch=<chapter from 1>][&q=<search terms>] – q highlights the terms in the chapter
  * and jumps to the first match (from the library's full-text search).
  *
+ * Read before saving: /read?site=ao3|ffnet&sid=<id>[&ch=…] opens a story that is not in the library (a
+ * "preview", see core/db_preview.py). Its chapters come from /api/previews/…; a chapter that isn't there yet is
+ * loaded by the extension (Ext.call preview – AO3: the whole work at once, FF.net: chapter by chapter, the next
+ * one in advance). The reading position is kept with the preview; "Save to Fanshelf" queues the normal
+ * download and then switches to the saved story at the same place. No bookmarks or "new chapters" here.
+ *
  * "Continue where it's new": when opening, the reader compares the seen chapter count (seen_chapters, the
  * state before this opening) with the current one. New chapters are marked in the table of contents; a notice
  * offers the jump. If you were at the end of what was known, it continues with the first new one automatically.
@@ -28,6 +34,11 @@
   const $ = id => document.getElementById(id);
   const params = new URLSearchParams(location.search);
   const storyId = parseInt(params.get("id"), 10);
+  /** Read before saving: {site, sid} – or null for a saved story. */
+  const pv = !storyId && /^(ao3|ffnet)$/.test(params.get("site") || "") && /^\d+$/.test(params.get("sid") || "")
+    ? { site: params.get("site"), sid: params.get("sid") } : null;
+  const base = pv ? `/api/previews/${pv.site}/${pv.sid}` : `/api/stories/${storyId}`;
+  const readerUrl = ch => (pv ? `/read?site=${pv.site}&sid=${pv.sid}&ch=${ch}` : `/read?id=${storyId}&ch=${ch}`);
   let story, cur = 0, cache = new Map(), saveTimer, restoring = false;
   let newFrom = null;                     // index of the first new chapter (since the last opening) or null
   let bookmarks = [];
@@ -124,8 +135,131 @@
 
   // ---------- chapters ----------
   async function fetchChapter(i) {
-    if (!cache.has(i)) cache.set(i, api("GET", `/api/stories/${storyId}/chapters/${i}`));
+    if (!cache.has(i)) {
+      const p = pv ? previewChapter(i) : api("GET", `${base}/chapters/${i}`);
+      cache.set(i, p);
+      p.catch(() => cache.delete(i));            // a failed load may be tried again
+    }
     return cache.get(i);
+  }
+
+  // ---------- read before saving ----------
+  /** Wait for the extension (its bridge pair.js announces itself shortly after the page loads). */
+  function extensionReady(ms = 10000) {
+    if (Ext.available()) return Promise.resolve(true);
+    return new Promise(resolve => {
+      const timer = setTimeout(() => resolve(Ext.available()), ms);
+      Ext.on("ready", () => { clearTimeout(timer); resolve(true); });
+    });
+  }
+  /** Let the extension load chapter i (0-based) of the preview from AO3/FF.net. */
+  const PREVIEW_EXT = "4.6.0";              // first extension version that knows "preview"
+  let extChecked = null;
+  /** Is the extension new enough? (an older one would silently ignore the request) */
+  function extensionNewEnough() {
+    if (!extChecked) {
+      extChecked = Ext.call({ type: "status" }, 10000).then(st => {
+        const a = String((st && st.version) || "0").split(".").map(Number), b = PREVIEW_EXT.split(".").map(Number);
+        for (let k = 0; k < 3; k++) if ((a[k] || 0) !== b[k]) return (a[k] || 0) > b[k];
+        return true;
+      }, () => false);
+    }
+    return extChecked;
+  }
+  async function loadFromSite(i) {
+    if (!(await extensionReady())) throw new Error(t("pv.noExt"));
+    if (!(await extensionNewEnough())) throw new Error(t("pv.oldExt", { v: PREVIEW_EXT }));
+    try {
+      return await Ext.call({ type: "preview", site: pv.site, sid: pv.sid, index: i }, 240000);
+    } catch (e) {
+      const key = "pv.err." + e.message;
+      throw new Error(t(key) !== key ? t(key) : t("pv.err.other", { e: e.message }));
+    }
+  }
+  /** A preview chapter: from the server, otherwise loaded through the extension first. */
+  async function previewChapter(i) {
+    try {
+      return await api("GET", `${base}/chapters/${i}`);
+    } catch (e) {
+      if (e.code !== "chapter_missing") throw e;
+    }
+    await loadFromSite(i);
+    if (story && story.chapters[i]) story.chapters[i].cached = true;
+    return api("GET", `${base}/chapters/${i}`);
+  }
+  /** A chapter couldn't be loaded: in a preview the message replaces the text (with "try again"), otherwise a toast. */
+  function chapterFailed(i, pos, e) {
+    if (!pv) return toast(t("r.chapterError", { e: e.message }));
+    $("r-content").replaceChildren(h("p", { class: "pv-loading" }, e.message, " ",
+      h("button", { class: "btn small", onclick: () => show(i, pos) }, t("pv.retry"))));
+  }
+  /** Placeholder while a chapter comes from the site (FF.net takes a moment per chapter). */
+  function showLoading(i) {
+    if (!pv || (cache.has(i) && story.chapters[i] && story.chapters[i].cached)) return;
+    $("r-content").replaceChildren(h("p", { class: "muted pv-loading" },
+      t("pv.loading", { site: SITE[pv.site], n: i + 1 })));
+  }
+
+  /** "Save to Fanshelf": queue the normal download, then continue in the saved story at the same place. */
+  async function savePreview() {
+    const btn = $("r-save");
+    btn.disabled = true;
+    btn.textContent = t("pv.saving");
+    const here = currentPos();
+    await api("POST", `${base}/progress`, { chapter: here.ch, pos: Math.round(here.pos * 1000) / 1000 }).catch(() => {});
+    try {
+      await Ext.call({ type: "enqueue", source: "button",
+                       items: [{ site: pv.site, sid: pv.sid, title: story.title, author: story.author, fandoms: story.fandoms }] });
+    } catch (e) {
+      btn.disabled = false; btn.textContent = t("pv.save"); toast(t("pv.err.other", { e: e.message })); return;
+    }
+    const key = `${pv.site}:${pv.sid}`;
+    const onQueue = d => {
+      const job = ((d && d.state && d.state.jobs) || []).filter(j => `${j.site}:${j.sid}` === key).pop();
+      if (!job) return;
+      if (job.status === "running" && job.progress && job.progress.step === "chapter") {
+        btn.textContent = t("pv.savingN", { n: job.progress.n, total: job.progress.total });
+      } else if (job.status === "done" || job.status === "skipped") {
+        const id = job.result && job.result.id;
+        const now = currentPos();
+        if (id) location.replace(`/read?id=${id}&ch=${now.ch + 1}`);
+      } else if (job.status === "error") {
+        btn.disabled = false; btn.textContent = t("pv.save");
+        toast(t("pv.saveFailed", { e: job.errorMsg || job.error }));
+      }
+    };
+    Ext.on("queue", onQueue);
+    Ext.call({ type: "queueState" }).then(state => onQueue({ state })).catch(() => {});
+  }
+
+  /** Header notice "not saved yet" with the save button and "forget". */
+  function renderPreviewBanner() {
+    const box = $("r-new");
+    box.hidden = false;
+    box.classList.add("pv-banner");
+    box.replaceChildren(h("span", {}, t("pv.banner")),
+      h("button", { class: "btn small ghost needs-write", onclick: async () => {
+        await api("DELETE", base).catch(() => {});
+        location.href = "/";
+      } }, t("pv.forget")));
+  }
+
+  /** Open a preview: from the server, or loaded through the extension first. → false if it can't be read. */
+  async function loadPreviewStory(want) {
+    let res;
+    try {
+      res = await api("GET", base);
+    } catch (e) {
+      if (e.code !== "preview_missing") throw e;
+      $("r-content").replaceChildren(h("p", { class: "muted pv-loading" }, t("pv.loading", { site: SITE[pv.site], n: want + 1 })));
+      await loadFromSite(want);
+      res = await api("GET", base);
+    }
+    if (res.saved_id) {                     // saved meanwhile (or from the start) → the real story
+      location.replace(`/read?id=${res.saved_id}` + (params.get("ch") ? `&ch=${params.get("ch")}` : ""));
+      return null;
+    }
+    return res;
   }
 
   /** Header with title, author, series (previous/next) and metadata. */
@@ -177,7 +311,7 @@
     $("r-pos").textContent = t("r.pos", { n: i + 1, total: story.chapter_count, words: fmtNum(words || 0) });
     const c = story.chapters[i];
     document.title = `${c ? c.title : i + 1} – ${story.title}`;
-    history.replaceState(null, "", `/read?id=${storyId}&ch=${i + 1}`);
+    history.replaceState(null, "", readerUrl(i + 1));
     renderMarks();
   }
 
@@ -189,8 +323,9 @@
 
   /** Chapter view: show chapter i alone and scroll to the position. */
   async function showChapter(i, pos = 0) {
+    showLoading(i);
     let ch;
-    try { ch = await fetchChapter(i); } catch (e) { toast(t("r.chapterError", { e: e.message })); return; }
+    try { ch = await fetchChapter(i); } catch (e) { return chapterFailed(i, pos, e); }
     loaded = null;
     $("r-info").hidden = i !== 0;
     const art = $("r-content");
@@ -230,8 +365,9 @@
   /** Build the endless view from chapter i (or scroll there if it is already loaded). */
   async function showScroll(i, pos = 0) {
     if (loaded && i >= loaded.first && i <= loaded.last) return scrollToChapter(i, pos);
+    showLoading(i);
     let ch;
-    try { ch = await fetchChapter(i); } catch (e) { toast(t("r.chapterError", { e: e.message })); return; }
+    try { ch = await fetchChapter(i); } catch (e) { return chapterFailed(i, pos, e); }
     const art = $("r-content");
     const sec = buildSection(i, ch);
     art.replaceChildren(sec);
@@ -366,7 +502,7 @@
   }
   /** May this reader save the progress? (locally always, on the home network only with sync) */
   const canSave = () => !FS.readonly || FS.sync;
-  const POS_KEY = () => "fs-pos-" + storyId;
+  const POS_KEY = () => "fs-pos-" + (pv ? `${pv.site}-${pv.sid}` : storyId);
   /** Remember the position last saved here – that's how the reader notices another device read on. */
   function rememberLocal(ch, pos) {
     try { localStorage.setItem(POS_KEY(), JSON.stringify({ ch, pos })); } catch { /* private/full */ }
@@ -374,6 +510,7 @@
   /** Progress to the server: locally via PATCH, on the home network via its own progress route. */
   function sendProgress(ch, pos, read, keepalive) {
     rememberLocal(ch, pos);
+    if (pv) return api("POST", `${base}/progress`, { chapter: ch, pos }, { keepalive }).catch(() => {});
     const body = FS.readonly ? { chapter: ch, pos, ...(read ? { read: true } : {}) }
                              : { progress_chapter: ch, progress_pos: pos, ...(read ? { read_state: "read" } : {}) };
     return api(FS.readonly ? "POST" : "PATCH", FS.readonly ? `/api/stories/${storyId}/progress` : `/api/stories/${storyId}`,
@@ -388,7 +525,7 @@
       const here = currentPos();
       const pos = Math.round(here.pos * 1000) / 1000;
       let read = false;
-      if (here.ch === story.chapter_count - 1 && pos > 0.97 && story.status === "complete" && story.read_state !== "read") {
+      if (!pv && here.ch === story.chapter_count - 1 && pos > 0.97 && story.status === "complete" && story.read_state !== "read") {
         read = true; story.read_state = "read"; toast(t("r.markedRead"));
       }
       sendProgress(here.ch, pos, read);
@@ -459,6 +596,7 @@
 
   // ---------- bookmarks ----------
   async function loadMarks() {
+    if (pv) { bookmarks = []; return renderMarks(); }
     try { bookmarks = await api("GET", `/api/stories/${storyId}/bookmarks`); } catch { bookmarks = []; }
     renderMarks();
   }
@@ -534,17 +672,28 @@
   $("r-chapter").onchange = e => show(parseInt(e.target.value, 10));
   addEventListener("keydown", e => {
     if (e.target.closest("input, select, textarea") || e.altKey || e.ctrlKey || e.metaKey) return;
-    if (e.key === "b" && !FS.readonly) addMark();                // bookmark at this position
+    if (e.key === "b" && !FS.readonly && !pv) addMark();                // bookmark at this position
     else if (e.key === "ArrowRight" && cur < story.chapter_count - 1) show(cur + 1);
     else if (e.key === "ArrowLeft" && cur > 0) show(cur - 1);
   });
 
   /** Load the story, build the table of contents and continue at the last reading position. */
   async function init() {
-    if (!storyId) { location.href = "/"; return; }
+    if (!storyId && !pv) { location.href = "/"; return; }
     try { remoteImages = (await api("GET", "/api/settings")).reader_remote_images || "click"; } catch { /* default */ }
-    try { story = await api("GET", `/api/stories/${storyId}`); }
-    catch (e) { document.body.replaceChildren(h("p", { style: "padding:2rem" }, t("r.notFound") + " ", h("a", { href: "/" }, t("r.backTitle")))); return; }
+    const fail = msg => document.body.replaceChildren(h("p", { style: "padding:2rem" }, msg + " ", h("a", { href: "/" }, t("r.backTitle"))));
+    if (pv) {
+      document.body.classList.add("previewing");
+      $("r-marks-btn").hidden = true;
+      $("r-save").hidden = FS.readonly;
+      $("r-save").onclick = savePreview;
+      try { story = await loadPreviewStory(Math.max(0, (parseInt(params.get("ch"), 10) || 1) - 1)); }
+      catch (e) { fail(e.message); return; }
+      if (!story) return;
+    } else {
+      try { story = await api("GET", `/api/stories/${storyId}`); }
+      catch (e) { fail(t("r.notFound")); return; }
+    }
     $("r-title").textContent = story.title;
     $("r-author").textContent = story.author ? "· " + story.author : "";
     // new chapters since the last opening (seen_chapters is still the old state)
@@ -553,11 +702,11 @@
     $("r-chapter").replaceChildren(...story.chapters.map(c => h("option", { value: String(c.idx) },
       c.title + (newFrom !== null && c.idx >= newFrom ? " · " + t("rn.newBadge") : ""))));
     renderInfo();
-    renderNewBanner();
-    renderElsewhere();
+    if (pv) renderPreviewBanner();
+    else { renderNewBanner(); renderElsewhere(); }
     rememberLocal(story.progress_chapter || 0, story.progress_pos || 0);   // state when opening = "here"
     loadMarks();
-    if (!FS.readonly) api("PATCH", `/api/stories/${storyId}`, { opened: true }).catch(() => {});
+    if (!FS.readonly && !pv) api("PATCH", `/api/stories/${storyId}`, { opened: true }).catch(() => {});
     const want = parseInt(params.get("ch"), 10);
     if (want > 0) show(want - 1, want - 1 === story.progress_chapter && !searchTerms.length ? story.progress_pos : 0);
     else if (newFrom !== null && (story.progress_chapter > newFrom - 1 || (story.progress_chapter === newFrom - 1 && story.progress_pos > 0.9))) {

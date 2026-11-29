@@ -25,6 +25,7 @@ from . import schema, settings
 from .db_discover import DiscoverMixin
 from .db_crawl import CrawlMixin, SERIES_MAX_AGE  # noqa: F401  (SERIES_MAX_AGE kept for older imports)
 from .db_maintenance import MaintenanceMixin
+from .db_preview import PreviewMixin
 from .db_search import SearchMixin
 from .db_series import SeriesMixin
 from .db_stats import StatsMixin
@@ -58,7 +59,8 @@ def _story_row(row):
     return d
 
 
-class Library(MaintenanceMixin, SeriesMixin, CrawlMixin, StatsMixin, UserMixin, SearchMixin, SyncMixin, DiscoverMixin):
+class Library(MaintenanceMixin, SeriesMixin, CrawlMixin, StatsMixin, UserMixin, SearchMixin, SyncMixin, DiscoverMixin,
+              PreviewMixin):
     """Access to the Fanshelf database. One instance per process."""
 
     def __init__(self, path):
@@ -74,6 +76,8 @@ class Library(MaintenanceMixin, SeriesMixin, CrawlMixin, StatsMixin, UserMixin, 
         self._series_from_tags()
         self._load_fandom_spellings()
         self._canonical_fandoms()
+        with self.conn:
+            self._preview_cleanup()            # previews nobody opened for two weeks
 
     def close(self):
         """Close the database connection (the server never does; tests do, so Windows can delete the files)."""
@@ -294,6 +298,7 @@ class Library(MaintenanceMixin, SeriesMixin, CrawlMixin, StatsMixin, UserMixin, 
                     # the stored version is longer → only link, overwrite nothing
                     self.conn.execute("INSERT OR REPLACE INTO aliases (site, sid, story_id, url) VALUES (?,?,?,?)",
                                       (site, sid, existing["id"], fields["url"]))
+                    self._preview_take_over(existing["id"], site, sid, False)
                     return {"id": existing["id"], "created": False, "kept": True, "kept_site": existing["site"],
                             "chapter_count": existing["chapter_count"], "new_chapters": 0}
                 self._switch_primary(existing, site, sid)
@@ -313,6 +318,7 @@ class Library(MaintenanceMixin, SeriesMixin, CrawlMixin, StatsMixin, UserMixin, 
             self.conn.executemany("INSERT INTO chapters (story_id, idx, title, html, words) VALUES (?,?,?,?,?)",
                                   [(story_id, *c) for c in clean])
             self._fts_add_story(story_id, texts)
+            self._preview_take_over(story_id, site, sid, created)     # read before saving → position carries over
             if site == "ao3" and "series" in p:
                 self._store_series(story_id, p.get("series") or [], p.get("series_info") or [])
             # don't let the progress point past the (possibly shorter) end

@@ -1,7 +1,20 @@
 # Changelog
 
 Server (`workspace_python/Fanshelf`) and extension (`workspace_firefox_addons/Fanshelf`) have their own version
-numbers; where possible they are kept in step (server 4.6.1, extension 4.5.0).
+numbers; where possible they are kept in step (server 4.7.0, extension 4.6.0).
+
+## 4.7.0 (server) / 4.6.0 (extension) – Read before saving
+
+- **📖 Read** on suggestions in Discover and on an author's works under “Available online”: opens the story in
+  Fanshelf's reader without saving it. Chapters are loaded when needed (AO3: the whole work at once, FF.net
+  chapter by chapter, the next one in advance) and kept temporarily on the server.
+- **Save to Fanshelf** in the reader: normal download through the queue, then the reader continues in the saved
+  story at the same place. FF.net chapters already read are taken over instead of being loaded again.
+- Library row **Read, not saved**: continue, save or forget; previews nobody opened for 14 days are removed.
+- Server: tables `preview_stories`/`preview_chapters`, `/api/previews…`, `core/db_preview.py`; `upsert_story`
+  takes the preview's reading position over. Extension: message `preview`, queue option `seed`.
+- Preview cards: header as a flex row (room for the read link).
+- Tests: preview API and clean-up (Python), end-to-end flow for FF.net and AO3 (reader, library row, saving).
 
 ## 4.6.1 (server) / 4.5.0 (extension) – Chrome
 

@@ -228,6 +228,8 @@ const cloudflare = FanshelfCloudflare.create({
 const queue = FanshelfQueue.create({
   api, fetchImpl: proxyFetch, getT: () => t, storage: browser.storage.local,
   onChange: broadcast, onFinished: onJobFinished, onIdle: onQueueIdle, recover: cloudflare.recover,
+  // FF.net chapters already read before saving don't have to be loaded again
+  seed: job => (job.site === "ffnet" ? api("GET", `/api/previews/ffnet/${job.sid}/seed`).then(r => r.chapters || []) : Promise.resolve([])),
 });
 
 const crawler = FanshelfCrawler.create({
@@ -327,6 +329,67 @@ async function discoverLists(msg, sender, { interactive = true } = {}) {
   return { items: [...items.values()], errors };
 }
 
+// ---------------------------------------------------------------- read before saving (previews)
+const previewLanes = { ao3: Promise.resolve(), ffnet: Promise.resolve() };
+let lastFfnPreview = 0;
+const PREVIEW_META = ["url", "title", "author", "author_url", "summary", "fandoms", "rating", "language", "status",
+                      "words", "chapters_total", "published", "updated", "tags"];
+
+/**
+ * Load a story for the reader without saving it: msg {site, sid, index (0-based chapter)} → the server's
+ * preview state {chapter_count, cached}. AO3: the whole work (one page, like a download). FF.net: only the chapter
+ * asked for – its page also has the metadata and all chapter titles. One request at a time per site, FF.net
+ * pages at least 1.5 s apart (the reader preloads the next chapter). Errors: the kind ("login", "not_found",
+ * "cloudflare", …) as the message.
+ */
+function preview(msg) {
+  const site = msg && msg.site, sid = String((msg && msg.sid) || "");
+  if (!Object.prototype.hasOwnProperty.call(previewLanes, site) || !/^\d+$/.test(sid)) throw new Error("bad_story");
+  const idx = Math.max(0, parseInt(msg.index, 10) || 0);
+  const run = previewLanes[site].then(() => loadPreview(site, sid, idx, msg.interactive !== false));
+  previewLanes[site] = run.catch(() => {});
+  return run;
+}
+
+async function loadPreview(site, sid, idx, interactive) {
+  work.preview++;
+  try {
+    // loaded meanwhile (the reader asked twice, a second tab)?
+    const have = await api("GET", `/api/previews/${site}/${sid}/chapters/${idx}`).then(() => true, () => false);
+    if (have) return { cached: true };
+    const opts = { fetchImpl: proxyFetch, retries: 2, labels: t.labels };
+    const url = site === "ao3" ? `${P.AO3_ORIGIN}/works/${sid}?view_adult=true` : `${P.FFN_ORIGIN}/s/${sid}/${idx + 1}/`;
+    const pick = m => Object.fromEntries(PREVIEW_META.filter(k => k in m).map(k => [k, m[k]]));
+    const load = async () => {
+      if (site === "ao3") {
+        const st = await P.downloadAo3(sid, opts);
+        return { ...pick(st), chapter_titles: st.chapters.map(c => c.title), chapter_count: st.chapters.length,
+                 chapters: st.chapters.map((c, i) => ({ index: i, title: c.title, html: c.html })) };
+      }
+      const wait = lastFfnPreview + 1500 - Date.now();
+      if (wait > 0) await P.sleep(wait);
+      lastFfnPreview = Date.now();
+      const doc = await P.fetchDoc(url, opts);
+      const m = P.parseFfnMeta(doc, sid);
+      const n = Math.min(idx, m._count - 1);
+      return { ...pick(m), chapter_titles: m._titles, chapter_count: m._count,
+               chapters: [{ index: n, title: m._titles[n] || "", html: P.ffnChapterHtml(doc) }] };
+    };
+    let data;
+    try {
+      data = await load();
+    } catch (e) {
+      if (!e || e.kind !== "cloudflare" || !(await cloudflare.recover(site, url, { interactive }))) throw e;
+      data = await load();
+    }
+    return await api("PUT", `/api/previews/${site}/${sid}`, data, 60000);
+  } catch (e) {
+    throw new Error((e && e.kind) || String((e && e.message) || e));
+  } finally {
+    work.preview--;
+  }
+}
+
 /** FF.net fandom of a saved story (msg.sid) → {name, url}: the address the FF.net search starts from. */
 async function ffnFandom(msg) {
   const sid = String(msg.sid || "");
@@ -405,6 +468,7 @@ const MESSAGES = {
   ffnFandom,
   ffnFilters,
   ao3Autocomplete,
+  preview,
   /** Everything for the popup in one call. */
   async popup() {
     const settings = await ping();
@@ -451,10 +515,10 @@ configReady.then(async () => {
  * Chrome stops an idle service worker after ~30 s. While downloads, a crawler run or a Discover search are
  * going on, a cheap extension call every 20 s keeps it alive (Firefox's background page doesn't need this).
  */
-const work = { discover: 0 };
+const work = { discover: 0, preview: 0 };
 if (FanshelfEnv.isServiceWorker) {
   setInterval(() => {
-    if (queue.busy() || crawler.status().running || work.discover > 0) browser.runtime.getPlatformInfo().catch(() => {});
+    if (queue.busy() || crawler.status().running || work.discover > 0 || work.preview > 0) browser.runtime.getPlatformInfo().catch(() => {});
   }, 20000);
 }
 

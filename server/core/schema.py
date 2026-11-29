@@ -21,6 +21,9 @@ kosync_progress  Last position per document hash, exactly as the reading device 
 dismissed     Suggestions marked "not interested" – never shown again in Discover.
 saved_searches  Saved Discover searches (JSON spec, optional regular check by the extension).
 search_hits   Works a saved search has found (``seen`` = 0 → shown as new).
+preview_stories   Stories open in the reader but not saved ("read before saving", see ``db_preview.py``):
+              metadata (JSON), chapter titles, reading position; removed when saved or after 14 days unopened.
+preview_chapters  Their chapters loaded so far (sanitized), key ``(site, sid, idx)``.
 chapters_fts  Full-text index of the chapters (FTS5, only if SQLite supports it – see ``db_search.py``).
 
 JSON columns
@@ -149,6 +152,27 @@ CREATE TABLE IF NOT EXISTS search_hits (
     first_seen REAL NOT NULL,
     seen       INTEGER DEFAULT 0,               -- 0 = new for the user (badge), 1 = already shown
     PRIMARY KEY (search_id, site, sid)
+);
+CREATE TABLE IF NOT EXISTS preview_stories (
+    site             TEXT NOT NULL,
+    sid              TEXT NOT NULL,
+    meta             TEXT NOT NULL,             -- JSON: title, author, fandoms, summary, tags …
+    titles           TEXT NOT NULL DEFAULT '[]',-- JSON list of chapter titles (as far as known)
+    chapter_count    INTEGER DEFAULT 1,
+    progress_chapter INTEGER DEFAULT 0,
+    progress_pos     REAL DEFAULT 0,
+    created_at       REAL NOT NULL,
+    accessed_at      REAL NOT NULL,
+    PRIMARY KEY (site, sid)
+);
+CREATE TABLE IF NOT EXISTS preview_chapters (
+    site   TEXT NOT NULL,
+    sid    TEXT NOT NULL,
+    idx    INTEGER NOT NULL,
+    title  TEXT,
+    html   TEXT NOT NULL,
+    words  INTEGER DEFAULT 0,
+    PRIMARY KEY (site, sid, idx)
 );
 CREATE TABLE IF NOT EXISTS chapters (
     story_id INTEGER NOT NULL REFERENCES stories(id) ON DELETE CASCADE,

@@ -102,6 +102,13 @@ The library also uses the extension for two pages:
   addresses are accepted, 1–5 pages), FF.net's filter choices for a fandom and AO3's tag autocomplete. Saved
   searches with “report” are checked by the crawler – one per run – and new stories give a notification.
 
+## Read before saving
+
+The reader can open a story that isn't saved (`/read?site=…&sid=…`). It asks the extension (`preview`) for the
+chapters it needs: AO3 the whole work in one request, FF.net one chapter page at a time (at least 1.5 s apart,
+the next one in advance). They are stored temporarily on the server (`/api/previews…`). When the story is then
+saved, the queue takes the FF.net chapters already loaded from there (`seed`) instead of loading them again.
+
 ## Connection and security
 
 The first connection to the library happens automatically. If the extension later wants to connect to a

@@ -58,6 +58,7 @@ function page(url) {
       "/works/7002": () => ao3Work(7002, "Quills Zweites", "quill", 2),
       "/works/8001": () => ao3Work(8001, "Aus dem Verlauf", "leser2", 2),
       "/works/9001": () => ao3Work(9001, "Vorschlag Eins", "fremd", 1),
+      "/works/9201": () => ao3Work(9201, "Vorschau AO3", "fremd", 3),
     };
     // start page with a logged-in user and their history (for the import)
     if (u.pathname === "/") {
@@ -98,6 +99,7 @@ function page(url) {
   if (u.hostname === "www.fanfiction.net") {
     const m = u.pathname.match(/^\/s\/(\d+)\/(\d+)/);
     if (m && m[1] === "201") return { status: 200, body: ffnPage(201, +m[2], 3, "Erster Tab", "Ffn-Writer") };
+    if (m && m[1] === "7201") return { status: 200, body: ffnPage(7201, +m[2], 3, "Vorschau Ffn", "Leser") };
     if (m && m[1] === "556") return { status: 200, body: ffnPage(556, +m[2], 2, "Ffn Neu", "Ffn-Writer") };
     if (/^\/s\/(555|600|601)\/1\/$/.test(u.pathname)) {
       return { status: 200, body: `<html><body><div id="pre_story_links"><a href="/book/">Books</a> » <a href="/book/Harry-Potter/">Harry Potter</a></div></body></html>` };
@@ -401,6 +403,7 @@ lib.upsert_story(dict(site="ao3", sid="7001", url="https://archiveofourown.org/w
     assert.strictEqual(sugg.length, 1, "only what you don't have yet");
     assert(sugg[0].textContent.includes("Vorschlag Eins") && sugg[0].querySelector(".rating.r-e"), sugg[0].textContent);
     assert(sugg[0].textContent.includes("gefunden über: Harry Potter - J. K. Rowling"));
+    assert.strictEqual(sugg[0].querySelector(".oc-read").getAttribute("href"), "/read?site=ao3&sid=9001", "read without saving");
     sugg[0].querySelector(".oc-head button").click();
     await until(() => sugg[0].textContent.includes("eingereiht"), 3000, "queued");
     await ext.bg.queue.whenIdle();
@@ -599,6 +602,48 @@ lib.upsert_story(dict(site="ao3", sid="7001", url="https://archiveofourown.org/w
     assert.strictEqual((await fetch(`${server.base}/static/fonts/.hidden.woff2`)).status, 404, "no dot files");
     assert.strictEqual((await fetch(`${server.base}/static/sub/app.css`)).status, 404, "only the fonts subfolder");
     console.log("✓ Designs: picker (classic/arcane/starlight), theme + effects, remembered, reader Aa menu, fonts served");
+
+    // ================= 17) read before saving (preview) =================
+    const ffnLog = () => log.map(e => e.url).filter(u => u.includes("/s/7201/"));
+    const pr = await ext.openLibrary("/read?site=ffnet&sid=7201");
+    await until(() => pr.text("#r-content").includes("Vorschau Ffn Kapitel 1"), 6000, "chapter 1 loaded through the extension: " + pr.text("#r-content"));
+    assert(!pr.$("#r-new").hidden && pr.text("#r-new").includes("Noch nicht gespeichert"), pr.text("#r-new"));
+    assert(!pr.$("#r-save").hidden && pr.$("#r-marks-btn").hidden, "save button instead of bookmarks");
+    assert.deepStrictEqual(pr.$$("#r-chapter option").map(o => o.textContent), ["Kap 1", "Kap 2", "Kap 3"]);
+    await until(async () => (await server.api("GET", "/api/previews")).some(p => p.sid === "7201" && p.cached === 2), 6000, "next chapter loaded in advance");
+    assert.deepStrictEqual(ffnLog(), [`${FFN}/s/7201/1/`, `${FFN}/s/7201/2/`], "chapter by chapter, nothing more");
+    pr.$("#r-next").click();
+    await until(() => pr.text("#r-content").includes("Vorschau Ffn Kapitel 2"), 4000, "chapter 2");
+    assert(pr.w.location.search.includes("site=ffnet&sid=7201&ch=2"), pr.w.location.search);
+    pr.w.dispatchEvent(new pr.w.Event("scroll"));
+    await until(async () => (await server.api("GET", "/api/previews/ffnet/7201")).progress_chapter === 1, 3000, "position kept with the preview");
+    assert(!(await server.api("GET", "/api/stories")).some(x => x.sid === "7201"), "not in the library");
+    const lr = await ext.openLibrary("/");
+    await until(() => !lr.$("#preview-row").hidden && lr.text("#preview-row").includes("Vorschau Ffn"), 4000, "library row");
+    assert(lr.text("#preview-row").includes("Kapitel 2 von 3"), lr.text("#preview-row"));
+    // save: only the missing chapter 3 comes from FF.net, the new story starts where you were
+    pr.$("#r-save").click();
+    await until(async () => (await server.api("GET", "/api/stories")).some(x => x.sid === "7201"), 8000, "saved from the reader");
+    await ext.bg.queue.whenIdle();
+    const pvStory = (await server.api("GET", "/api/stories")).find(x => x.sid === "7201");
+    assert.strictEqual(pvStory.chapter_count, 3);
+    // chapters 1–2 from the preview; the last one is always loaded again (it carries the current metadata)
+    assert.deepStrictEqual(ffnLog().filter(u => !u.endsWith("/3/")), [`${FFN}/s/7201/1/`, `${FFN}/s/7201/2/`], "chapters read before are taken over");
+    assert.strictEqual((await server.api("GET", `/api/stories/${pvStory.id}`)).progress_chapter, 1, "reading position taken over");
+    assert.deepStrictEqual(await server.api("GET", "/api/previews/ffnet/7201"), { saved_id: pvStory.id });
+    await until(() => lr.$("#preview-row").hidden, 3000, "the saved story leaves the row");
+    assert.deepStrictEqual(pr.errors, []); assert.deepStrictEqual(lr.errors, []);
+    await sleep(100);
+    pr.close(); lr.close();
+    // AO3: the whole work in one request, further chapters without asking AO3 again
+    const pa = await ext.openLibrary("/read?site=ao3&sid=9201&ch=2");
+    await until(() => pa.text("#r-content").includes("Vorschau AO3 – Text 2"), 6000, "AO3 chapter 2");
+    pa.$("#r-next").click();
+    await until(() => pa.text("#r-content").includes("Vorschau AO3 – Text 3"), 3000, "AO3 chapter 3");
+    assert.strictEqual(log.filter(e => e.url.includes("/works/9201")).length, 1, "one AO3 request");
+    assert.deepStrictEqual(pa.errors, []);
+    pa.close();
+    console.log("✓ Read before saving: FF.net chapter by chapter + one ahead, AO3 at once, position kept, library row, saving takes over chapters and position");
   } finally {
     server.kill();
   }

@@ -19,7 +19,7 @@
    * (lib/cfrecover.js). Without recover a job ends with an error right away on Cloudflare.
    */
   function create({ api, fetchImpl, getT, storage, onChange = () => {}, onFinished = () => {}, onIdle = () => {}, recover = null,
-                    gapMs = [2000, 4000], sleep = P.sleep }) {
+                    seed = null, gapMs = [2000, 4000], sleep = P.sleep }) {
     let jobs = [], seq = 0, saveTimer = null, idleWaiters = [];
     const pumping = { ao3: false, ffnet: false };       // is the site's lane running right now?
     const anyPumping = () => SITES.some(site => pumping[site]);
@@ -154,8 +154,8 @@
      * `state` survives the attempts – so FF.net continues at the next missing chapter instead of starting over.
      * Progress meanwhile: {step: "cloudflare", phase: "auto"|"user", attempt, max, n, total}
      */
-    async function withCloudflareRetry(job, progress, download) {
-      const state = { chapters: [] };
+    async function withCloudflareRetry(job, progress, download, seeded = []) {
+      const state = { chapters: [...seeded] };
       for (let attempt = 1; ; attempt++) {
         try {
           return await download(state);
@@ -190,9 +190,11 @@
           if (skip) { job.status = "skipped"; job.result = skip; return; }
         }
         const opts = { fetchImpl, progress, labels: t.labels, retries: 2 };
+        // chapters read before saving (FF.net, from the server's preview) count as already loaded
+        const seeded = seed ? await seed(job).catch(() => []) : [];
         const story = await withCloudflareRetry(job, progress, state => job.site === "ao3"
           ? P.downloadAo3(job.sid, opts)
-          : P.downloadFfn(job.sid, { ...opts, delayMs: 1300, state }));
+          : P.downloadFfn(job.sid, { ...opts, delayMs: 1300, state }), seeded);
         if (job.site === "ao3" && story.series && story.series.length) {
           progress({ step: "series" });
           story.series_info = [];
