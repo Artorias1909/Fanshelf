@@ -15,6 +15,8 @@ numbers; where possible they are kept in step (server 4.5.0, extension 4.3.0).
   (rotated at 2 MB). Characters a console can't show are escaped instead of breaking the request.
 - The port is claimed exclusively on Windows (no second Fanshelf can silently share it).
 - HTTPS for the home network finds the `openssl` that comes with Git for Windows; clearer message if missing.
+- The home network addresses are found without waiting on a slow host-name lookup (macOS/mDNS could make
+  the settings hang for seconds); they are cached for a minute.
 - Tests run on Linux, Windows and macOS (GitHub Actions), including a real run of `install.ps1`. The
   extension's `npm test` no longer needs a Unix shell (`tests/run_all.js`; `FANSHELF_PYTHON` picks the Python
   command).

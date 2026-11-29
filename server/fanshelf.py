@@ -719,9 +719,17 @@ class LanManager:
             if not want:
                 self.error = None
 
-    @staticmethod
-    def local_ips():
-        """IPv4 addresses of this computer on the network (without 127.x)."""
+    _ips_cache = (0.0, [])
+
+    @classmethod
+    def local_ips(cls):
+        """IPv4 addresses of this computer on the network (without 127.x), cached for a minute.
+
+        Looking up the own host name can hang for many seconds (macOS/mDNS, odd DNS setups), so it gets at
+        most one second; the address of the default route is always there."""
+        stamp, cached = cls._ips_cache
+        if time.time() - stamp < 60:
+            return list(cached)
         ips = set()
         try:
             with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
@@ -729,11 +737,20 @@ class LanManager:
                 ips.add(s.getsockname()[0])
         except OSError:
             pass
-        try:
-            ips.update(ip for ip in socket.gethostbyname_ex(socket.gethostname())[2])
-        except OSError:
-            pass
-        return sorted(ip for ip in ips if not ip.startswith("127."))
+        found = []
+
+        def by_name():
+            try:
+                found.extend(socket.gethostbyname_ex(socket.gethostname())[2])
+            except OSError:
+                pass
+        lookup = threading.Thread(target=by_name, daemon=True, name="hostname-lookup")
+        lookup.start()
+        lookup.join(1.0)
+        ips.update(list(found))
+        result = sorted(ip for ip in ips if not ip.startswith("127."))
+        cls._ips_cache = (time.time(), result)
+        return list(result)
 
     def info(self):
         """State for the settings: is it running, at which addresses, with which password."""
