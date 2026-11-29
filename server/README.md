@@ -70,7 +70,11 @@ Detailed instructions, including the extension and troubleshooting: [User Guide]
   name on AO3 and FF.net becomes one profile. Linkable via `/?author=NAME`.
 - **Import** (`/import`): take over your AO3 history and “Marked for Later”, FF.net favorites and follows –
   reading state, favorites, shelves, and download what's missing.
-- **Discover** (`/discover`): suggestions from AO3 that match your favorite pairings and tags, with previews.
+- **Discover** (`/discover`): suggestions from your favorite pairings/tags, your own **AO3 search** (several
+  tags at once, kudos, length, language …) or **FF.net** (browse a fandom with FF.net's filters incl. characters
+  as a pairing, or keyword search). **Exclusions** apply everywhere: categories (e.g. no slash), pairing rules
+  with **main/side pairing**, ratings, warnings, tags, characters, keywords; **not interested** per story;
+  **saved searches** that the extension checks regularly and reports new hits.
 - **E-readers & phones:** OPDS catalog at `/opds`; in the settings you can enable read access on your home
   network (read-only, password, private networks only, optional HTTPS, port 7342).
 - **Reading progress on every device:** built-in KOReader sync server – KOReader, Readest, Koodo Reader and

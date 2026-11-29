@@ -275,6 +275,35 @@ unread story becomes “reading”.
 position differs when opening, it shows “Continued on {device} …” with a jump back; if the last progress came
 from another device and there's no local record, it just says where it was last read.
 
+### Discover (`taste.py`, `db_discover.py`)
+
+`taste.py` is pure logic, `db_discover.py` stores (tables `dismissed`, `saved_searches`, `search_hits`; the
+taste profile is internal state `_taste`).
+
+- **Taste profile:** categories, ratings, warnings, tags, fandoms, characters, keywords, languages, pairing
+  rules `{pair, rule: never|not_main|not_side}`, `main_pairings` (first N count as main), `min_words`,
+  `stale_wip_days`, `slash_words`, `apply_to_authors`.
+- **Names:** `names_match` – first names equal and last names equal or one an initial (“Harry P.” = “Harry
+  Potter”), a single word matches any last name; parentheses ignored. `pairing_matches` ignores the order,
+  `*` = anyone else (without `*` the pairing must have exactly these people).
+- **Pairings of an item:** `relationships` containing “/” in order (AO3 author order; FF.net bracket groups,
+  see `ffnCharacters`). “&” (friendship) is no pairing.
+- **`evaluate(item, taste, spec)`** → reasons `[[code, detail]]`: `category` (FF.net: slash words, negation
+  “no/non/not/without …” ignored), `rating` (FF.net K/K+ → General, T → Teen, M → Mature), `warning`, `tag`,
+  `fandom` (normalized with `fandoms.canonical`), `character`, `keyword`, `language`, `pairing`, `words`,
+  `stale`, plus the spec's `not_main`, `no_keyword`, `incomplete`, `kudos`. `dismissed` is added by
+  `filter_items`.
+- **`plan(spec, taste)`:** AO3 → `/tags/<first tag>/works?work_search[...]` with `other_tag_names`,
+  `excluded_tag_names` (= `ao3_exclusions(taste)` + the spec's: only full names, “never” rules without `*`,
+  no keywords – a single word would match every tag text on AO3), `crossover`, `complete`, `words_from/to`,
+  `kudos_count` (`>N-1`), `language_id`, `date_from`, `query`, `sort_column`. FF.net browse → the fandom URL
+  with FF.net's own parameters (`srt t g1 g2 _g1 lan r len s c1–c4 _c1 _c2 v1 _v1 pm _pm`, as FF.net's
+  `process_filter()` builds them; `r` from the taste if not set: without M → 103 “K–T”). FF.net search →
+  `/search/?ready=1&keywords=…&type=story&match&categoryid&formatid&sort&languageid&censorid&statusid&genreid1&words`.
+- **Saved searches:** `filter_items(…, search_id)` records shown works in `search_hits`. The first run is the
+  baseline; later first-seen works are `new`. With `context="check"` (crawler) they stay unseen (badge) until
+  the page shows them.
+
 ### Auto-reload
 
 With `--auto-reload` (that's how the systemd service starts), a thread checks the modification times of
@@ -349,7 +378,17 @@ All responses are JSON (except pages, static files and EPUB). Errors: `{"error":
 | POST | `/api/stories/<id>/checked` | `{remote_chapters?, error?, series?, series_info?}` → `{ok}`; 404 |
 | POST | `/api/lookup/bulk` | `{items:[{site, sid}]}` → `{found:{"site:sid": {id, site, chapter_count, via}}}` (max. 5000) |
 | PATCH | `/api/settings` | changed settings → all settings; 400 for unknown key / invalid value |
-| POST | `/api/crawl/report` | `{started, finished, checked, updated, errors, paused, version}` → `{ok}` |
+| POST | `/api/crawl/report` | `{started, finished, checked, updated, errors, paused, version, searches}` → `{ok}` |
+| GET | `/api/taste` | → `{taste, choices: {categories, ratings, warnings, slash_words}}` (taste profile, see “Discover”) |
+| PUT | `/api/taste` | taste profile (partial is fine, gets completed/validated) → `{taste}` |
+| POST | `/api/discover/plan` | `{specs: [spec, …]}` → `{requests: [{url, site, pages, spec}]}`; 400 for an invalid spec |
+| POST | `/api/discover/filter` | `{items, spec?, search_id?, context?: discover\|author\|check}` → `{items: [{key, have, hidden: [[code, detail]], new}], counts: {total, shown, hidden, have, new, by_reason}}` |
+| GET/POST | `/api/discover/ffn-fandoms` | FF.net fandoms of the library + remembered addresses / remember `{name, url, category_id?}` |
+| GET/POST | `/api/dismissed` | “not interested” list / add `{site, sid, title?, author?}` |
+| DELETE | `/api/dismissed/<site>/<sid>` | → `{ok}`; 404 |
+| GET/POST | `/api/searches` | saved searches `[{id, name, spec, notify, interval_days, last_run, unseen, hits}]` / create `{name, spec, notify?, interval_days?}` |
+| PATCH/DELETE | `/api/searches/<id>` | change (a new `spec` resets the hits) / delete |
+| GET | `/api/searches/due?limit=1` | searches the crawler should check now, with their `requests` |
 | POST | `/api/shelves` | `{name}` → `{id, name}` (same name ignoring case → existing one) |
 | PATCH | `/api/shelves/<id>` | `{name}` → `{ok}`; 400 for empty/taken name |
 | DELETE | `/api/shelves/<id>` | → `{ok}` (stories stay) |
@@ -460,7 +499,10 @@ the popup always runs.
    above); if it works, the story is checked again right away. Otherwise – and on rate limits – the site is
    paused for 30 minutes. The story then doesn't count as checked and is included in the next run. Other
    errors (404, login required …) are recorded on the server (`check_error`, ⚠ on the card).
-5. `POST /api/crawl/report` and a notification if needed.
+5. One due saved search (`GET /api/searches/due?limit=1`) is loaded like on the Discover page (non-interactive
+   Cloudflare recovery) and handed to `POST /api/discover/filter` with `context: "check"`; new hits → a
+   notification `fs-search-<id>-…` that opens `/discover?search=<id>`. Skipped while its site is paused.
+6. `POST /api/crawl/report` and a notification if needed.
 
 ### Messages to the background script
 
@@ -469,7 +511,7 @@ the popup always runs.
 | type | Sender | Reply |
 |---|---|---|
 | `pair` | pair.js (only from 127.0.0.1/localhost) | `true`/`false` |
-| `status` | content.js | `{connected, lang, server, serverVersion, serverOld, minServer}` |
+| `status` | content.js, app | `{connected, lang, server, version, serverVersion, serverOld, minServer}` |
 | `lookup` | content.js | like `GET /api/lookup` |
 | `alias` | content.js (“Same story”) | like `POST …/alias` |
 | `bulkLookup` | content.js (author/series page) | like `POST /api/lookup/bulk` |
@@ -479,14 +521,18 @@ the popup always runs.
 | `queueClear` / `queueCancel` | content.js, app | `true` |
 | `authorWorks` | app (author profile) | `{items, errors}`; `items` as below; progress via `scanProgress` |
 | `importSource` | app (Import) | `{source, user, items}` or `{items: [], error: "login"\|…}`; sources `ao3-history, ao3-later, ffn-favorites, ffn-follows` |
-| `discover` | app (Discover) | `{items (with seeds), errors}`; only AO3 tag/search pages, 1–3 pages per address |
+| `discover` | app (Discover), crawler | `{requests: [{url, pages}]}` (older form `{urls, pages}`) → `{items (with seeds = request indexes), errors}`; only AO3 tag/search pages, FF.net fandom lists and FF.net's search, 1–5 pages |
+| `ffnFandom` | app (Discover) | `{sid}` → `{name, url}` – the fandom page of a saved FF.net story (breadcrumb) |
+| `ffnFilters` | app (Discover) | `{url}` → `{url, name, category_id, fields: {srt, t, g1, …: [{value, label}]}, characters, worlds, pairing}` |
+| `ao3Autocomplete` | app (Discover) | `{kind: tag\|fandom\|character\|relationship\|freeform, term}` → `["name", …]` (AO3's `/autocomplete/<kind>.json`) |
 | `popup` | popup | connection, settings, crawler status, queue |
 | `crawlNow` | popup | `true` |
 | `pairConfirm` | popup only (no web page tab) | `{accept}` → accept/decline the new connection |
 
 **Work lists** (`authorWorks`, author/series download): an entry is
 `{site, sid, title, author, fandoms, chapters, preview}`, and `preview` is
-`{rating, warnings, relationships, characters, genres, summary: [paragraphs], words, complete, updated, language}`.
+`{rating, categories, warnings, relationships, characters, genres, summary: [paragraphs], words, complete, updated, language}`
+plus `kudos, hits` (AO3 lists) or `favs, follows` (FF.net lists).
 Everything is plain text. On FF.net, `relationships` come from groups in square brackets
 (“[Harry P., Hermione G.] Ron W.”); on AO3 the freeform tags form the `genres`.
 
@@ -510,7 +556,7 @@ The library has no access to `browser.*`. `bridge.js` (global `Ext`) and `pair.j
   (`"fanshelf-app"` or `"fanshelf-ext"`).
 - App → extension: `{source:"fanshelf-app", id, msg}`. `pair.js` only forwards commands from the allow-list:
   `queueState, enqueue, queueRemove, queueRetry, queueClear, queueCancel, authorWorks, importSource, discover,
-  status`.
+  status, ffnFandom, ffnFilters, ao3Autocomplete`.
 - Reply: `{source:"fanshelf-ext", reply:id, res | error}`. `Ext.call` aborts after a timeout (default 15 s,
   author scan 15 min).
 - Push: `{source:"fanshelf-ext", push:"queue"|"lang"|"scanProgress"|"ready", data}` → `Ext.on(type, fn)`.
@@ -563,13 +609,18 @@ with a shared context `ctx`). Other pages load only what they need.
   notice, marking in the table of contents and, if you were at the end of what was known, a jump to the first
   new chapter. Bookmarks in the 🔖 panel (key B); selected text is captured as a quote when the panel opens.
   `?ch=N&q=…` highlights search terms (text nodes only) and jumps there.
-- **preview-card.js:** preview card of an online work (author profile, Discover).
+- **preview-card.js:** preview card of an online work (author profile, Discover); `interactive` renders pairing/character/tag chips as buttons with `data-kind`/`data-value`.
+- **panel-author.js** also asks `/api/discover/filter` (`context: "author"`) and folds excluded missing works away.
 - **import.js** (`/import`): load list via the extension → match (`/api/lookup/bulk`) → apply
   (`/api/import/apply`) → optionally queue missing ones.
-- **discover.js** (`/discover`): starting points = exact AO3 tags (pairings, freeform tags, fandoms) of your AO3
-  stories, weighted with `Authors.weight`. One AO3 tag page per starting point (path encoding: “/”→`*s*`,
-  “&”→`*a*`, “.”→`*d*`, “?”→`*q*`, “#”→`*h*`) with filters; stories you have are dropped, results found via
-  several starting points come first.
+- **discover.js** (`/discover`): tabs quick start / AO3 search / FF.net / saved searches / exclusions. Quick
+  start = exact AO3 tags (pairings, freeform tags, fandoms) of your AO3 stories, weighted with `Authors.weight`.
+  Every search: specs → `/api/discover/plan` → `Ext.call discover` → `/api/discover/filter` → cards
+  (`PreviewCard` with `interactive` chips: click → “always exclude”/pairing rule; ✕ = not interested); hidden
+  ones with their reason in a `<details>`. `chipInput` collects tags (library + `ao3Autocomplete`). The FF.net
+  tab resolves the fandom address (`ffnFandom`), loads FF.net's filters (`ffnFilters`) and builds the form from
+  them. A changed taste re-filters the loaded list without downloading again. Older extensions (< 4.4, no
+  `version` in `status`) get `{urls, pages}` and only AO3 searches.
 - **Read-only mode:** `FS.readonly` (home network) → `<html class="readonly">`, `.needs-write` hidden.
 
 ### Library performance

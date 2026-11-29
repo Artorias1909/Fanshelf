@@ -15,7 +15,7 @@ const ao3Work = (id, title, author, chapters, series = "") => `<html><body>
 <h3 class="title">Chapter ${i + 1}</h3></div><div class="userstuff module" role="article"><p>${title} – Text ${i + 1}</p></div></div>`).join("")}
 </div></div></body></html>`;
 const ffnPage = (sid, n, count, title, author) => `<html><head><title>${title} Chapter ${n}</title></head><body>
-<div id="pre_story_links"><a>Books</a><a>Harry Potter</a></div>
+<div id="pre_story_links"><a href="/book/">Books</a><a href="/book/Harry-Potter/">Harry Potter</a></div>
 <div id="profile_top"><b class="xcontrast_txt">${title}</b><a class="xcontrast_txt" href="/u/77/${author}">${author}</a>
 <div class="xcontrast_txt">Sum</div><span class="xgray xcontrast_txt">Rated: Fiction T - English - Chapters: ${count} - Words: 5,000 - Published: <span data-xutime="1600000000">x</span> - id: ${sid}</span></div>
 ${count > 1 ? `<select id="chap_select">${Array.from({ length: count }, (_, i) => `<option>${i + 1}. Kap ${i + 1}</option>`).join("")}</select>` : ""}
@@ -69,6 +69,13 @@ function page(url) {
         ${blurb(7001, "Quills Erstes", "quill", 4, viewed("15 Nov 2026"))}${blurb(8001, "Aus dem Verlauf", "leser2", 2, viewed("10 Nov 2026"))}</ol></div></body></html>` };
     }
     // AO3 tag page for "Discover"
+    if (u.pathname === "/tags/Time%20Travel/works") {
+      const ex = (cat, rels) => `<ul class="required-tags"><li><span class="rating" title="Teen And Up Audiences"></span></li><li><span class="category" title="${cat}"></span></li></ul>
+        <ul class="tags commas">${rels.map(r => `<li class="relationships"><a class="tag">${r}</a></li>`).join("")}</ul>`;
+      return { status: 200, body: authorPage([blurb(9101, "Zeit Eins", "a", 3, ex("F/M", ["Harry Potter/Hermione Granger"])),
+        blurb(9102, "Zeit Slash", "b", 3, ex("M/M", ["Draco Malfoy/Harry Potter"])),
+        blurb(9103, "Zeit Drei", "c", 3, ex("F/M", ["Ron Weasley/Hermione Granger", "Harry Potter/Hermione Granger"]))], null, 3) };
+    }
     if (u.pathname.startsWith("/tags/") && u.pathname.endsWith("/works")) {
       return { status: 200, body: authorPage([blurb(7001, "Quills Erstes", "quill", 4), blurb(9001, "Vorschlag Eins", "fremd", 1, previewHtml)], null, 2) };
     }
@@ -92,6 +99,25 @@ function page(url) {
     const m = u.pathname.match(/^\/s\/(\d+)\/(\d+)/);
     if (m && m[1] === "201") return { status: 200, body: ffnPage(201, +m[2], 3, "Erster Tab", "Ffn-Writer") };
     if (m && m[1] === "556") return { status: 200, body: ffnPage(556, +m[2], 2, "Ffn Neu", "Ffn-Writer") };
+    if (/^\/s\/(555|600|601)\/1\/$/.test(u.pathname)) {
+      return { status: 200, body: `<html><body><div id="pre_story_links"><a href="/book/">Books</a> » <a href="/book/Harry-Potter/">Harry Potter</a></div></body></html>` };
+    }
+    if (u.pathname === "/book/Harry-Potter/") {
+      const z = (sid, title, gray, summary) => `<div class="z-list"><a class="stitle" href="/s/${sid}/1/X">${title}</a> by <a href="/u/9/x">x</a>
+        <div class="z-indent z-padtop">${summary}<div class="z-padtop2 xgray">${gray}</div></div></div>`;
+      return { status: 200, body: `<html><head><title>Harry Potter FanFiction Archive | FanFiction</title></head><body>
+        <a href="/crossovers/Harry-Potter/224/">Crossovers</a>
+        <select name="sortid"><option value="1">Sort: Update Date</option><option value="4">Favorites</option></select>
+        <select name="censorid"><option value="10">Rating: All</option><option value="103">Rated K -&gt; T</option></select>
+        <select name="characterid1"><option value="0">All</option><option value="1">Harry P.</option><option value="5">Hermione G.</option></select>
+        <select name="characterid2"><option value="0">All</option><option value="1">Harry P.</option><option value="5">Hermione G.</option></select>
+        <select name="_characterid1"><option value="0">Character</option><option value="1">Harry P.</option><option value="5">Hermione G.</option></select>
+        <input type="checkbox" name="pm" value="1"><input type="checkbox" name="_pm" value="1">
+        ${z(7101, "Zeitreise Eins", "Rated: T - English - Adventure - Chapters: 5 - Words: 60,000 - Favs: 9 - Published: <span data-xutime='1600000000'>x</span> - [Harry P., Hermione G.] - Complete", "Time travel adventure")}
+        ${z(7102, "Zeitreise Slash", "Rated: T - English - Romance - Chapters: 5 - Words: 60,000 - Published: <span data-xutime='1600000000'>x</span> - [Harry P., Draco M.] Hermione G.", "HP/DM slash, time travel")}
+        ${z(7103, "Zeitreise Drei", "Rated: T - English - Romance - Chapters: 5 - Words: 60,000 - Published: <span data-xutime='1600000000'>x</span> - [Ron W., Hermione G.] [Harry P., Luna L.]", "Time travel")}
+        </body></html>` };
+    }
     if (u.pathname.startsWith("/u/77")) {
       return { status: 200, body: `<html><head><title>Ffn-Writer | FanFiction</title></head><body>
         <div class="z-list mystories" data-category="Harry Potter" data-storyid="555" data-title="Shared Tale" data-chapters="5"><a class="stitle" href="/s/555/1/">Shared Tale</a></div>
@@ -368,9 +394,9 @@ lib.upsert_story(dict(site="ao3", sid="7001", url="https://archiveofourown.org/w
     fandomChip.click();
     await until(() => !dc.$("#dc-go").disabled, 2000, "button enabled");
     dc.$("#dc-go").click();
-    await until(() => dc.text("#dc-status").includes("2 gefunden · 1 neu für dich · 1 hast du schon"), 6000, "suggestions: " + dc.text("#dc-status"));
+    await until(() => dc.text("#dc-status").includes("2 gefunden · 1 für dich · 1 hast du schon · 0 ausgeblendet"), 6000, "suggestions: " + dc.text("#dc-status"));
     const tagUrl = log.map(e => e.url).find(u => u.includes("/tags/"));
-    assert.strictEqual(tagUrl, `${AO3}/tags/Harry%20Potter%20-%20J*d*%20K*d*%20Rowling/works?work_search%5Bsort_column%5D=kudos_count&work_search%5Bcomplete%5D=T&work_search%5Bwords_from%5D=50000`, tagUrl);
+    assert.strictEqual(tagUrl, `${AO3}/tags/Harry%20Potter%20-%20J*d*%20K*d*%20Rowling/works?work_search%5Bsort_column%5D=kudos_count&work_search%5Bcomplete%5D=T&work_search%5Bwords_from%5D=50000&commit=Sort+and+Filter`, tagUrl);
     const sugg = dc.$$("#dc-results .online-card");
     assert.strictEqual(sugg.length, 1, "only what you don't have yet");
     assert(sugg[0].textContent.includes("Vorschlag Eins") && sugg[0].querySelector(".rating.r-e"), sugg[0].textContent);
@@ -381,6 +407,78 @@ lib.upsert_story(dict(site="ao3", sid="7001", url="https://archiveofourown.org/w
     assert((await server.api("GET", "/api/stories")).some(x => x.sid === "9001"), "suggestion downloaded");
     assert.deepStrictEqual(dc.errors, [], "no JS errors in Discover");
     console.log("✓ Discover: starting points from the library, AO3 tag page with filters, only new ones, preview, download");
+
+    // ================= 11b) Discover: exclusions, AO3 search, chip → rule, not interested, saved search, FF.net =================
+    const tab = name => dc.$(`.dc-tabs [data-tab="${name}"]`).click();
+    const typeChip = (box, value) => {
+      const input = dc.$(`#${box} .ci-input`);
+      input.value = value;
+      input.dispatchEvent(new dc.w.KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    };
+    tab("taste");
+    const mm = await until(() => dc.$$("#dc-taste .chip").find(c => c.textContent === "M/M (Slash)"), 3000, "taste editor");
+    mm.click();
+    const pairIn = await until(() => dc.$("#dc-taste .dc-addrule input"));
+    pairIn.value = "Ginny Weasley/Harry Potter";
+    dc.$$("#dc-taste .dc-addrule button").find(b => b.textContent === "Hinzufügen").click();
+    await until(async () => { const t = (await server.api("GET", "/api/taste")).taste;
+      return t.categories.includes("M/M") && t.pairings.some(p => p.pair === "Ginny Weasley/Harry Potter" && p.rule === "never"); }, 4000, "taste saved");
+    await until(() => dc.text("#dc-taste").includes("✓ gespeichert"), 2000, "saved note");
+
+    tab("ao3");
+    typeChip("ao3-include", "Time Travel");
+    assert.deepStrictEqual(dc.$$("#ao3-include .ci-chip").map(c => c.firstChild.textContent), ["Time Travel"]);
+    dc.$("#ao3-kudos").value = "100";
+    dc.$("#ao3-go").click();
+    await until(() => dc.text("#dc-status").includes("3 gefunden · 2 für dich · 0 hast du schon · 1 ausgeblendet"), 6000, "AO3 search: " + dc.text("#dc-status"));
+    const ttUrl = log.map(e => e.url).filter(u => u.includes("/tags/Time%20Travel/works")).at(-1);
+    assert(ttUrl.includes("work_search%5Bexcluded_tag_names%5D=M%2FM%2CGinny+Weasley%2FHarry+Potter") && ttUrl.includes("work_search%5Bkudos_count%5D=%3E99"), ttUrl);
+    assert(dc.text("#dc-hidden-sum").startsWith("1 ausgeblendet (Kategorie 1)"), dc.text("#dc-hidden-sum"));
+    assert(dc.text("#dc-hidden").includes("Kategorie M/M"));
+    // click a pairing chip → "not as main pairing"
+    const ronChip = dc.$$("#dc-results button.chip.pair").find(c => c.textContent === "Ron Weasley/Hermione Granger");
+    ronChip.click();
+    await until(() => !dc.$("#dc-menu").hidden, 1000, "chip menu");
+    dc.$$("#dc-menu button").find(b => b.textContent === "nicht als Hauptpairing").click();
+    await until(() => dc.text("#dc-status").includes("1 für dich") && dc.text("#dc-status").includes("2 ausgeblendet"), 4000, "rule applied: " + dc.text("#dc-status"));
+    assert((await server.api("GET", "/api/taste")).taste.pairings.some(p => p.pair === "Ron Weasley/Hermione Granger" && p.rule === "not_main"));
+    assert(dc.text("#dc-hidden").includes("Ron Weasley/Hermione Granger (nicht als Hauptpairing)"));
+    // not interested
+    dc.$("#dc-results .dc-no").click();
+    await until(() => dc.text("#dc-status").includes("0 für dich"), 4000, "dismissed");
+    assert.strictEqual((await server.api("GET", "/api/dismissed"))[0].sid, "9101");
+    // save the search
+    dc.$("#ao3-save").click();
+    const nameIn = await until(() => dc.$(".dc-savebox input.dc-input"));
+    assert.strictEqual(nameIn.value, "Time Travel");
+    dc.$$(".dc-savebox button").find(b => b.textContent === "Merken").click();
+    const savedSearch = await until(async () => (await server.api("GET", "/api/searches"))[0], 3000, "search saved");
+    assert.deepStrictEqual([savedSearch.name, savedSearch.notify, savedSearch.spec.include, savedSearch.spec.kudos_min], ["Time Travel", true, ["Time Travel"], 100]);
+
+    // FF.net: fandom from the library → filters from FF.net → characters as a pairing + main pairing check
+    tab("ffnet");
+    const hpOpt = await until(() => [...dc.$("#ffn-fandom").options].find(o => o.textContent.startsWith("Harry Potter")), 3000, "FF.net fandoms");
+    dc.$("#ffn-fandom").value = hpOpt.value;
+    dc.$("#ffn-fandom").dispatchEvent(new dc.w.Event("change"));
+    await until(() => dc.$("#ffn-f-c1"), 6000, "FF.net filters: " + dc.text("#ffn-fandom-status"));
+    assert(dc.text("#ffn-fandom-status").includes("Harry Potter: Filter geladen (2 Charaktere)"));
+    dc.$("#ffn-f-c1").value = "1"; dc.$("#ffn-f-c2").value = "5"; dc.$("#ffn-f-pm").checked = true;
+    dc.$("#ffn-main").value = "Harry Potter/Hermione Granger";
+    dc.$("#ffn-go").click();
+    await until(() => dc.text("#dc-status").includes("3 gefunden · 1 für dich"), 6000, "FF.net search: " + dc.text("#dc-status"));
+    assert(log.some(e => e.url === `${FFN}/book/Harry-Potter/?&srt=4&r=10&c1=1&c2=5&pm=1`), log.map(e => e.url).filter(u => u.includes("/book/")).join("\n"));
+    assert(dc.text("#dc-results").includes("Zeitreise Eins"));
+    const why = dc.text("#dc-hidden");
+    assert(why.includes("Kategorie M/M (slash)") && why.includes("Hauptpairing ist nicht Harry Potter/Hermione Granger"), why);
+    assert.strictEqual((await server.api("GET", "/api/discover/ffn-fandoms")).find(f => f.name === "Harry Potter").category_id, "224");
+    assert.deepStrictEqual(dc.errors, [], "no JS errors in Discover");
+
+    // a link from the notification opens and runs the saved search
+    const dc2 = await ext.openLibrary(`/discover?search=${savedSearch.id}`);
+    await until(() => dc2.text("#dc-status").includes("3 gefunden"), 6000, "saved search via link: " + dc2.text("#dc-status"));
+    assert(!dc2.$('[data-panel="ao3"]').hidden && dc2.$$("#ao3-include .ci-chip").length === 1);
+    assert.deepStrictEqual(dc2.errors, [], "no JS errors (saved search)");
+    console.log("✓ Discover: exclusions (slash, pairing rules main/side), AO3 search with exclusions in the URL, chip → rule, not interested, saved search, FF.net filters + main pairing");
 
     // ================= 12) pairing: a different server only after confirmation in the popup =================
     const EVIL = "http://127.0.0.1:9";

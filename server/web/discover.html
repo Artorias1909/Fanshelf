@@ -17,24 +17,137 @@
   <h1 class="page-title" data-i18n="dc.title"></h1>
   <a class="btn ghost" href="/" data-i18n="st.back"></a>
 </header>
-<main class="stats-main">
+<main class="stats-main dc-main">
   <p class="muted" data-i18n="dc.intro"></p>
   <p id="dc-noext" class="err" data-i18n="dc.noExt" hidden></p>
-  <section id="dc-seeds" class="st-card dc-seeds"></section>
-  <section class="st-card dc-opts">
-    <label class="chk"><input type="checkbox" id="dc-complete" checked> <span data-i18n="dc.complete"></span></label>
-    <label class="field"><span data-i18n="dc.minWords"></span>
-      <select id="dc-words"><option value="0">–</option><option value="10000">10.000</option><option value="50000" selected>50.000</option><option value="100000">100.000</option></select></label>
-    <label class="field"><span data-i18n="dc.sort"></span>
-      <select id="dc-sort"><option value="kudos_count" data-i18n="dc.sortKudos"></option><option value="hits" data-i18n="dc.sortHits"></option>
-        <option value="bookmarks_count" data-i18n="dc.sortBookmarks"></option><option value="revised_at" data-i18n="dc.sortNew"></option></select></label>
-    <label class="field"><span data-i18n="dc.pages"></span>
-      <select id="dc-pages"><option value="1">1 (20)</option><option value="2">2 (40)</option><option value="3">3 (60)</option></select></label>
-    <button class="btn primary" id="dc-go" data-i18n="dc.go"></button>
+  <p id="dc-oldext" class="err" data-i18n="dc.oldExtNote" hidden></p>
+
+  <nav class="dc-tabs" role="tablist">
+    <button role="tab" data-tab="quick" data-i18n="dc.tab.quick"></button>
+    <button role="tab" data-tab="ao3" data-i18n="dc.tab.ao3"></button>
+    <button role="tab" data-tab="ffnet" data-i18n="dc.tab.ffnet"></button>
+    <button role="tab" data-tab="saved"><span data-i18n="dc.tab.saved"></span> <span id="dc-saved-badge" class="dc-badge" hidden></span></button>
+    <button role="tab" data-tab="taste" data-i18n="dc.tab.taste"></button>
+  </nav>
+
+  <!-- quick start: starting points from the library -->
+  <section class="dc-panel" data-panel="quick">
+    <div id="dc-seeds" class="st-card dc-seeds"></div>
+    <div class="st-card dc-opts">
+      <label class="chk"><input type="checkbox" id="dc-complete" checked> <span data-i18n="dc.complete"></span></label>
+      <label class="field"><span data-i18n="dc.minWords"></span>
+        <select id="dc-words"><option value="0">–</option><option value="10000">10.000</option><option value="50000" selected>50.000</option><option value="100000">100.000</option></select></label>
+      <label class="field"><span data-i18n="dc.sort"></span>
+        <select id="dc-sort"><option value="kudos_count" data-i18n="dc.sortKudos"></option><option value="hits" data-i18n="dc.sortHits"></option>
+          <option value="bookmarks_count" data-i18n="dc.sortBookmarks"></option><option value="revised_at" data-i18n="dc.sortNew"></option></select></label>
+      <label class="field"><span data-i18n="dc.pages"></span>
+        <select id="dc-pages"><option value="1">1 (20)</option><option value="2">2 (40)</option><option value="3">3 (60)</option></select></label>
+      <button class="btn primary" id="dc-go" data-i18n="dc.go"></button>
+    </div>
   </section>
-  <p id="dc-status" class="muted small"></p>
-  <ul id="dc-results" class="online-list dc-results"></ul>
+
+  <!-- AO3 search -->
+  <section class="dc-panel" data-panel="ao3" hidden>
+    <div class="st-card dc-form">
+      <div class="dc-row"><span class="dc-label" data-i18n="dc.ao3.include"></span><div id="ao3-include"></div></div>
+      <p class="muted small dc-hint" data-i18n="dc.ao3.includeHint"></p>
+      <div class="dc-row"><span class="dc-label" data-i18n="dc.ao3.exclude"></span><div id="ao3-exclude"></div></div>
+      <div class="dc-row"><span class="dc-label" data-i18n="dc.mainPair"></span>
+        <input id="ao3-main" class="dc-input" list="dc-pairings" data-i18n-placeholder="dc.mainPairPh"></div>
+      <div class="dc-grid">
+        <label class="field"><span data-i18n="dc.status"></span><select id="ao3-complete">
+          <option value="" data-i18n="dc.all"></option><option value="T" data-i18n="status.complete"></option><option value="F" data-i18n="status.in_progress"></option></select></label>
+        <label class="field"><span data-i18n="dc.crossover"></span><select id="ao3-crossover">
+          <option value="" data-i18n="dc.all"></option><option value="F" data-i18n="dc.crossNo"></option><option value="T" data-i18n="dc.crossOnly"></option></select></label>
+        <label class="field"><span data-i18n="dc.wordsFrom"></span><input id="ao3-words-from" type="number" min="0" step="1000" class="dc-num"></label>
+        <label class="field"><span data-i18n="dc.wordsTo"></span><input id="ao3-words-to" type="number" min="0" step="1000" class="dc-num"></label>
+        <label class="field"><span data-i18n="dc.kudosMin"></span><input id="ao3-kudos" type="number" min="0" step="10" class="dc-num"></label>
+        <label class="field"><span data-i18n="dc.language"></span><select id="ao3-lang">
+          <option value="" data-i18n="dc.all"></option><option value="en">English</option><option value="de">Deutsch</option><option value="es">Español</option>
+          <option value="fr">Français</option><option value="it">Italiano</option><option value="pl">Polski</option><option value="pt-BR">Português (BR)</option><option value="ru">Русский</option><option value="zh">中文</option></select></label>
+        <label class="field"><span data-i18n="dc.updated"></span><select id="ao3-updated">
+          <option value="0" data-i18n="dc.any"></option><option value="30" data-i18n="dc.month1"></option><option value="182" data-i18n="dc.month6"></option><option value="365" data-i18n="dc.year1"></option><option value="730" data-i18n="dc.year2"></option></select></label>
+        <label class="field"><span data-i18n="dc.sort"></span><select id="ao3-sort">
+          <option value="kudos_count" data-i18n="dc.sortKudos"></option><option value="hits" data-i18n="dc.sortHits"></option><option value="bookmarks_count" data-i18n="dc.sortBookmarks"></option>
+          <option value="comments_count" data-i18n="dc.sortComments"></option><option value="revised_at" data-i18n="dc.sortNew"></option><option value="created_at" data-i18n="dc.sortPosted"></option>
+          <option value="word_count" data-i18n="dc.sortWords"></option></select></label>
+        <label class="field"><span data-i18n="dc.pagesAo3"></span><select id="ao3-pages">
+          <option value="1">1 (20)</option><option value="2" selected>2 (40)</option><option value="3">3 (60)</option><option value="4">4 (80)</option><option value="5">5 (100)</option></select></label>
+      </div>
+      <div class="dc-row"><span class="dc-label" data-i18n="dc.ao3.query"></span>
+        <input id="ao3-query" class="dc-input" data-i18n-placeholder="dc.ao3.queryPh"></div>
+      <div class="dc-actions"><button class="btn primary" id="ao3-go" data-i18n="dc.search"></button>
+        <button class="btn" id="ao3-save" data-i18n="dc.saveSearch"></button></div>
+    </div>
+  </section>
+
+  <!-- FF.net -->
+  <section class="dc-panel" data-panel="ffnet" hidden>
+    <div class="st-card dc-form">
+      <div class="dc-row"><span class="dc-label" data-i18n="dc.ffn.mode"></span>
+        <div class="seg" id="ffn-mode"><button data-v="browse" data-i18n="dc.ffn.browse"></button><button data-v="search" data-i18n="dc.ffn.search"></button></div></div>
+      <div class="dc-row"><span class="dc-label" data-i18n="dc.ffn.fandom"></span>
+        <div class="dc-fandom"><select id="ffn-fandom"></select>
+          <input id="ffn-url" class="dc-input" placeholder="https://www.fanfiction.net/book/Harry-Potter/" hidden>
+          <button class="btn small" id="ffn-load" data-i18n="dc.ffn.load" hidden></button></div></div>
+      <p id="ffn-fandom-status" class="muted small dc-hint"></p>
+      <div id="ffn-browse"></div>
+      <div id="ffn-search" hidden>
+        <div class="dc-row"><span class="dc-label" data-i18n="dc.ffn.keywords"></span><input id="ffn-keywords" class="dc-input" data-i18n-placeholder="dc.ffn.keywordsPh"></div>
+        <div class="dc-grid">
+          <label class="field"><span data-i18n="dc.ffn.match"></span><select id="ffn-match">
+            <option value="any" data-i18n="dc.ffn.matchAny"></option><option value="title" data-i18n="dc.ffn.matchTitle"></option><option value="summary" data-i18n="dc.ffn.matchSummary"></option></select></label>
+          <label class="field"><span data-i18n="dc.crossover"></span><select id="ffn-format">
+            <option value="" data-i18n="dc.all"></option><option value="2" data-i18n="dc.crossNo"></option><option value="1" data-i18n="dc.crossOnly"></option></select></label>
+          <label class="field"><span data-i18n="dc.status"></span><select id="ffn-status">
+            <option value="" data-i18n="dc.all"></option><option value="2" data-i18n="status.complete"></option><option value="1" data-i18n="status.in_progress"></option></select></label>
+          <label class="field"><span data-i18n="dc.rating"></span><select id="ffn-censor">
+            <option value="" data-i18n="dc.ratingTaste"></option><option value="103">K – T</option><option value="1">K</option><option value="2">K+</option><option value="3">T</option><option value="4">M</option></select></label>
+          <label class="field"><span data-i18n="dc.ffn.words"></span><select id="ffn-wordsel">
+            <option value="" data-i18n="dc.all"></option><option value="1">&lt; 1K</option><option value="2">&lt; 5K</option><option value="3">5K+</option><option value="4">10K+</option>
+            <option value="5">30K+</option><option value="6">50K+</option><option value="7">150K+</option><option value="8">300K+</option></select></label>
+          <label class="field"><span data-i18n="dc.language"></span><select id="ffn-lang">
+            <option value="" data-i18n="dc.all"></option><option value="1">English</option><option value="4">Deutsch</option><option value="2">Español</option><option value="3">Français</option></select></label>
+          <label class="field"><span data-i18n="dc.sort"></span><select id="ffn-sort">
+            <option value="" data-i18n="dc.ffn.relevance"></option><option value="dateupdate" data-i18n="dc.sortNew"></option><option value="datesubmit" data-i18n="dc.sortPosted"></option></select></label>
+        </div>
+      </div>
+      <h4 class="dc-sub" data-i18n="dc.ffn.post"></h4>
+      <p class="muted small dc-hint" data-i18n="dc.ffn.postHint"></p>
+      <div class="dc-row"><span class="dc-label" data-i18n="dc.mainPair"></span><input id="ffn-main" class="dc-input" list="dc-pairings" data-i18n-placeholder="dc.mainPairPh"></div>
+      <div class="dc-row"><span class="dc-label" data-i18n="dc.kwAny"></span><div id="ffn-kw-any"></div></div>
+      <div class="dc-row"><span class="dc-label" data-i18n="dc.kwNone"></span><div id="ffn-kw-none"></div></div>
+      <div class="dc-grid">
+        <label class="field"><span data-i18n="dc.wordsFrom"></span><input id="ffn-min" type="number" min="0" step="1000" class="dc-num"></label>
+        <label class="field"><span data-i18n="dc.wordsTo"></span><input id="ffn-max" type="number" min="0" step="1000" class="dc-num"></label>
+        <label class="chk"><input type="checkbox" id="ffn-complete"> <span data-i18n="dc.complete"></span></label>
+        <label class="field"><span data-i18n="dc.pagesFfn"></span><select id="ffn-pages">
+          <option value="1">1</option><option value="2" selected>2</option><option value="3">3</option><option value="4">4</option><option value="5">5</option></select></label>
+      </div>
+      <div class="dc-actions"><button class="btn primary" id="ffn-go" data-i18n="dc.search"></button>
+        <button class="btn" id="ffn-save" data-i18n="dc.saveSearch"></button></div>
+    </div>
+  </section>
+
+  <!-- saved searches -->
+  <section class="dc-panel" data-panel="saved" hidden>
+    <div class="st-card"><h3 data-i18n="dc.saved.title"></h3><p class="muted small" data-i18n="dc.saved.hint"></p>
+      <ul id="dc-saved" class="dc-saved"></ul></div>
+  </section>
+
+  <!-- taste profile -->
+  <section class="dc-panel" data-panel="taste" hidden>
+    <div id="dc-taste" class="st-card dc-taste"></div>
+  </section>
+
+  <section class="dc-results-box">
+    <div class="dc-results-head"><p id="dc-status" class="muted small"></p><div id="dc-result-actions" class="dc-actions"></div></div>
+    <ul id="dc-results" class="online-list dc-results"></ul>
+    <details id="dc-hidden-box" class="dc-hidden" hidden><summary id="dc-hidden-sum"></summary><ul id="dc-hidden" class="online-list dc-results"></ul></details>
+  </section>
+  <datalist id="dc-pairings"></datalist>
 </main>
+<div id="dc-menu" class="popover dc-menu" hidden></div>
 <div id="toast" class="toast" hidden></div>
 <script src="/static/i18n.js"></script>
 <script src="/static/common.js"></script>

@@ -22,6 +22,7 @@ import threading
 import time
 
 from . import schema, settings
+from .db_discover import DiscoverMixin
 from .db_crawl import CrawlMixin, SERIES_MAX_AGE  # noqa: F401  (SERIES_MAX_AGE kept for older imports)
 from .db_maintenance import MaintenanceMixin
 from .db_search import SearchMixin
@@ -57,7 +58,7 @@ def _story_row(row):
     return d
 
 
-class Library(MaintenanceMixin, SeriesMixin, CrawlMixin, StatsMixin, UserMixin, SearchMixin, SyncMixin):
+class Library(MaintenanceMixin, SeriesMixin, CrawlMixin, StatsMixin, UserMixin, SearchMixin, SyncMixin, DiscoverMixin):
     """Access to the Fanshelf database. One instance per process."""
 
     def __init__(self, path):

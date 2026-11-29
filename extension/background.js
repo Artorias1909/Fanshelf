@@ -174,6 +174,11 @@ browser.notifications.onClicked.addListener(id => {
   }
   const m = id.match(/^fs-(\d+)-/);
   if (!state.server) return;
+  const ms = id.match(/^fs-search-(\d+)-/);
+  if (ms) {
+    browser.tabs.create({ url: `${state.server}/discover?search=${ms[1]}` });
+    return browser.notifications.clear(id);
+  }
   browser.tabs.create({ url: m ? `${state.server}/read?id=${m[1]}` : `${state.server}/` });
   browser.notifications.clear(id);
 });
@@ -227,6 +232,7 @@ const queue = FanshelfQueue.create({
 const crawler = FanshelfCrawler.create({
   api, fetchImpl: proxyFetch, queue, getSettings: ping, storage: browser.storage.local, notify, version: VERSION,
   recover: cloudflare.recover,
+  searches: { load: requests => discover({ requests }, null, { interactive: false }), notify: notifySearch },
 });
 
 // ---------------------------------------------------------------- authors' work lists (for the app)
@@ -270,28 +276,87 @@ async function importSource(msg, sender) {
   }
 }
 
+/** Addresses Discover may load: AO3 tag/search pages, FF.net fandom lists and FF.net's keyword search. */
+const DISCOVER_URL = {
+  ao3: /^https:\/\/archiveofourown\.org\/(tags\/[^?#]+\/works|works)\?/,
+  ffnet: /^https:\/\/www\.fanfiction\.net\/((?:[a-z]+\/[A-Za-z0-9._%-]+|[A-Za-z0-9._%-]+-Crossovers\/\d+\/\d+)\/\?|search\/\?)/,
+};
+const FFN_FANDOM_URL = /^https:\/\/www\.fanfiction\.net\/(?:[a-z]+\/[A-Za-z0-9._%-]+|[A-Za-z0-9._%-]+-Crossovers\/\d+\/\d+)\/$/;
+const siteOf = url => (DISCOVER_URL.ao3.test(url) ? "ao3" : DISCOVER_URL.ffnet.test(url) ? "ffnet" : null);
+
 /**
- * Suggestions: load AO3 lists (tag/search pages). msg.urls: only archiveofourown.org/tags/… or /works?…
- * msg.pages: pages per list (1–3). → {items, errors}; progress as scanProgress (key = "discover").
+ * Load suggestion lists. msg.requests: [{url, pages}] (from the server's /api/discover/plan) – older pages send
+ * msg.urls + msg.pages. Only the addresses in DISCOVER_URL are accepted. → {items, errors}; every item gets
+ * `seeds` = indexes of the requests that found it. Progress as scanProgress (key = "discover").
+ * On a Cloudflare check: one attempt to clear it (interactive when the page asked, silent for the crawler).
  */
-async function discover(msg, sender) {
-  const ok = u => typeof u === "string" && /^https:\/\/archiveofourown\.org\/(tags\/[^?#]+\/works|works)\?/.test(u);
-  const urls = (msg.urls || []).filter(ok).slice(0, 8);
-  const pages = Math.max(1, Math.min(3, parseInt(msg.pages, 10) || 1));
+async function discover(msg, sender, { interactive = true } = {}) {
+  const reqs = (msg.requests || (msg.urls || []).map(url => ({ url, pages: msg.pages })))
+    .filter(r => r && typeof r.url === "string" && siteOf(r.url)).slice(0, 8);
   const tabId = sender && sender.tab && sender.tab.id;
   const items = new Map(), errors = [];
-  for (const [i, url] of urls.entries()) {
-    if (tabId != null) browser.tabs.sendMessage(tabId, { type: "scanProgress", key: "discover", page: i + 1, pages: urls.length, found: items.size }).catch(() => {});
+  const load = (r, site) => {
+    const pages = Math.max(1, Math.min(5, parseInt(r.pages, 10) || 1));
+    const opts = { fetchImpl: proxyFetch, retries: 2, maxPages: pages };
+    return site === "ao3" ? P.collectAo3List(r.url, opts) : P.collectFfnList(r.url, opts);
+  };
+  for (const [i, r] of reqs.entries()) {
+    if (tabId != null) browser.tabs.sendMessage(tabId, { type: "scanProgress", key: "discover", page: i + 1, pages: reqs.length, found: items.size }).catch(() => {});
+    const site = siteOf(r.url);
     try {
-      for (const it of await P.collectAo3List(url, { fetchImpl: proxyFetch, retries: 2, maxPages: pages })) {
-        const prev = items.get(it.sid);
-        items.set(it.sid, prev ? { ...prev, seeds: [...prev.seeds, i] } : { ...it, seeds: [i] });   // seeds: via which starting points it was found
+      let list;
+      try {
+        list = await load(r, site);
+      } catch (e) {
+        if (!e || e.kind !== "cloudflare" || !(await cloudflare.recover(site, r.url, { interactive }))) throw e;
+        list = await load(r, site);
+      }
+      for (const it of list) {
+        const key = `${it.site}:${it.sid}`, prev = items.get(key);
+        items.set(key, prev ? { ...prev, seeds: [...prev.seeds, i] } : { ...it, seeds: [i] });
       }
     } catch (e) {
-      errors.push({ url, error: (e && e.kind) || "error", message: String((e && e.message) || e) });
+      errors.push({ url: r.url, site, error: (e && e.kind) || "error", message: String((e && e.message) || e) });
     }
   }
   return { items: [...items.values()], errors };
+}
+
+/** FF.net fandom of a saved story (msg.sid) → {name, url}: the address the FF.net search starts from. */
+async function ffnFandom(msg) {
+  const sid = String(msg.sid || "");
+  if (!/^\d+$/.test(sid)) throw new Error("bad sid");
+  const info = P.ffnStoryFandom(await P.fetchDoc(`${P.FFN_ORIGIN}/s/${sid}/1/`, { fetchImpl: proxyFetch, retries: 2 }));
+  if (!info || !FFN_FANDOM_URL.test(info.url)) throw new Error("no fandom found");
+  return info;
+}
+
+/** Filter choices of an FF.net fandom page (msg.url) → see P.parseFfnFilters. */
+async function ffnFilters(msg) {
+  let url = String(msg.url || "").trim();
+  if (url && !url.endsWith("/")) url += "/";
+  if (!FFN_FANDOM_URL.test(url)) throw new Error("not an FF.net fandom address");
+  return { url, ...P.parseFfnFilters(await P.fetchDoc(url, { fetchImpl: proxyFetch, retries: 2 })) };
+}
+
+/** AO3's tag autocomplete (msg.kind: tag|fandom|character|relationship|freeform, msg.term) → ["name", …]. */
+async function ao3Autocomplete(msg) {
+  const kind = ["tag", "fandom", "character", "relationship", "freeform"].includes(msg.kind) ? msg.kind : "tag";
+  const term = String(msg.term || "").trim().slice(0, 60);
+  if (term.length < 2) return [];
+  const r = await proxyFetch(`${P.AO3_ORIGIN}/autocomplete/${kind}.json?term=${encodeURIComponent(term)}`);
+  if (!r.ok) return [];
+  try {
+    const data = JSON.parse(await r.text());
+    return (Array.isArray(data) ? data : []).map(x => String((x && (x.name || x.id)) || "")).filter(Boolean).slice(0, 20);
+  } catch { return []; }
+}
+
+/** Saved searches with "report new hits": the crawler checks one per run (lib/crawler.js). */
+function notifySearch(search, n) {
+  browser.notifications.create(`fs-search-${search.id}-${Date.now()}`, {
+    type: "basic", iconUrl: ICON(), title: t("n.searchTitle", { n }), message: t("n.searchMsg", { name: search.name, n }),
+  });
 }
 
 // ---------------------------------------------------------------- messages
@@ -309,7 +374,7 @@ const MESSAGES = {
   /** Connection state for the button. */
   async status() {
     const settings = await ping();
-    return { connected: !!settings, lang: state.lang, server: state.server, ...serverInfo(settings) };
+    return { connected: !!settings, lang: state.lang, server: state.server, version: VERSION, ...serverInfo(settings) };
   },
   /** Is the story already saved (also as a crosspost on the other site)? */
   lookup(msg) {
@@ -332,6 +397,9 @@ const MESSAGES = {
   authorWorks,
   importSource,
   discover,
+  ffnFandom,
+  ffnFilters,
+  ao3Autocomplete,
   /** Everything for the popup in one call. */
   async popup() {
     const settings = await ping();

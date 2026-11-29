@@ -112,8 +112,19 @@ Fanshelf has two parts that work together:
   favorite), status and composition, top lists, a timeline, records and the crawler state.
 - **Import** your existing lists: AO3 *History* and *Marked for Later*, FF.net *Favorites* and *Follows* –
   with reading state, favorites and shelves, downloading whatever is missing.
-- **Discover:** suggestions from AO3 that match your favorite pairings and tags, with previews, showing only
-  what you don't have yet.
+- **Discover:** suggestions that leave out everything you already have:
+  - **Quick start** from your favorite pairings, tags and fandoms;
+  - your own **AO3 search** – several tags that must all occur, “main pairing must be …”, length, minimum kudos,
+    language, updated within, crossovers, sort; tag suggestions from your library and from AO3;
+  - **FF.net**: browse a fandom with FF.net's own filters (genres in/out, up to four characters *as a pairing*,
+    characters out, rating, length, status) or FF.net's keyword search – plus rules Fanshelf checks itself
+    (main pairing, keywords in the summary);
+  - **saved searches** that the extension checks daily/weekly/monthly and reports new stories.
+- **Exclusions (your taste profile)**, applied to every suggestion: no slash/femslash (AO3 categories; on FF.net
+  recognized from the summary), **pairing rules with main and side pairing** (*never*, *not as main pairing*,
+  *not as side pairing*, `*` for “anyone else”), ratings, warnings, tags, characters, fandoms, keywords,
+  languages, minimum length, abandoned works in progress. Click a chip in the results to exclude it on the
+  spot, ✕ = *not interested*; hidden works are listed with their reason.
 - **EPUB export** (EPUB 3 with NCX fallback for older readers) with a title page and all metadata.
 
 ### Reader
@@ -179,7 +190,7 @@ No administrator or root rights are needed anywhere.
    - If Windows shows *“Windows protected your PC”* (SmartScreen, because the file came from the internet),
      click **More info → Run anyway**.
    - A console window shows what happens and ends with
-     `Fanshelf 4.5.0 is running: http://127.0.0.1:7341/`. Your browser opens the library.
+     `Fanshelf 4.6.0 is running: http://127.0.0.1:7341/`. Your browser opens the library.
 4. **Install the Firefox extension** → [section 7](#7-installing-the-firefox-extension-all-systems).
 
 **What `install.bat` does, in order** (it runs `install.ps1` with PowerShell and keeps the window open):
@@ -218,7 +229,7 @@ cd Fanshelf/server
 ./install.sh
 ```
 
-At the end you see `✓ Fanshelf 4.5.0 is running: http://127.0.0.1:7341/`. Open that address in Firefox and
+At the end you see `✓ Fanshelf 4.6.0 is running: http://127.0.0.1:7341/`. Open that address in Firefox and
 install the extension ([section 7](#7-installing-the-firefox-extension-all-systems)).
 
 Needed: `python3` (3.9+), `systemd` (user services) and `curl` (for the final check) – all common desktop

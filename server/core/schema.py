@@ -18,6 +18,9 @@ shelf_stories Shelf ↔ story (a story can be on several shelves).
 bookmarks     Reader bookmarks: chapter, scroll position, optional note and quoted text.
 kosync_docs   Document hashes of served EPUBs → story (KOReader sync, see ``db_sync.py``).
 kosync_progress  Last position per document hash, exactly as the reading device reported it.
+dismissed     Suggestions marked "not interested" – never shown again in Discover.
+saved_searches  Saved Discover searches (JSON spec, optional regular check by the extension).
+search_hits   Works a saved search has found (``seen`` = 0 → shown as new).
 chapters_fts  Full-text index of the chapters (FTS5, only if SQLite supports it – see ``db_search.py``).
 
 JSON columns
@@ -119,6 +122,33 @@ CREATE TABLE IF NOT EXISTS kosync_progress (
     device     TEXT,
     device_id  TEXT,
     timestamp  REAL NOT NULL
+);
+CREATE TABLE IF NOT EXISTS dismissed (
+    site       TEXT NOT NULL,                   -- suggestion marked "not interested" (Discover)
+    sid        TEXT NOT NULL,
+    title      TEXT,
+    author     TEXT,
+    created_at REAL NOT NULL,
+    PRIMARY KEY (site, sid)
+);
+CREATE TABLE IF NOT EXISTS saved_searches (
+    id            INTEGER PRIMARY KEY,
+    name          TEXT NOT NULL,
+    spec          TEXT NOT NULL,                -- JSON search spec (see taste.py)
+    notify        INTEGER DEFAULT 0,            -- the extension checks it regularly and reports new hits
+    interval_days INTEGER DEFAULT 7,
+    last_run      REAL,                         -- last time results came in (NULL = never)
+    created_at    REAL NOT NULL
+);
+CREATE TABLE IF NOT EXISTS search_hits (
+    search_id  INTEGER NOT NULL REFERENCES saved_searches(id) ON DELETE CASCADE,
+    site       TEXT NOT NULL,
+    sid        TEXT NOT NULL,
+    title      TEXT,
+    author     TEXT,
+    first_seen REAL NOT NULL,
+    seen       INTEGER DEFAULT 0,               -- 0 = new for the user (badge), 1 = already shown
+    PRIMARY KEY (search_id, site, sid)
 );
 CREATE TABLE IF NOT EXISTS chapters (
     story_id INTEGER NOT NULL REFERENCES stories(id) ON DELETE CASCADE,

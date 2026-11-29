@@ -72,7 +72,7 @@ async function createExtension(server, site) {
   bw.Response = Response;
   bw.fetch = async (url, opts) => (String(url).startsWith(server.base) ? fetch(url, opts) : respond(String(url), "background"));
   bw.browser = {
-    runtime: { getManifest: () => ({ version: "test" }), getURL: p => "moz-extension://test/" + p,
+    runtime: { getManifest: () => ({ version: require("../manifest.json").version }), getURL: p => "moz-extension://test/" + p,
                onMessage: { addListener: fn => (bgListener = fn) }, sendMessage: async () => undefined },
     storage: { local: storageApi },
     alarms: { create: () => {}, onAlarm: { addListener: () => {} } },
@@ -179,7 +179,7 @@ async function createExtension(server, site) {
   async function until(fn, ms = 6000, what = "") {
     const end = Date.now() + ms;
     for (;;) {
-      try { const r = fn(); if (r) return r; } catch (e) { /* keep waiting */ }
+      try { const r = await fn(); if (r) return r; } catch (e) { /* keep waiting */ }   // fn may be async
       if (Date.now() > end) throw new Error("timeout: " + (what || fn.toString()));
       await sleep(15);
     }

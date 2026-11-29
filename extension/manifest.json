@@ -1,7 +1,7 @@
 {
   "manifest_version": 2,
   "name": "Fanshelf",
-  "version": "4.3.0",
+  "version": "4.4.0",
   "description": "Saves stories from AO3 and FanFiction.net to your local Fanshelf library and checks them for new chapters automatically.",
   "browser_specific_settings": {
     "gecko": {

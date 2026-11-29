@@ -10,7 +10,8 @@
  * - "Available online": load the author's work list through the extension (Ext.call authorWorks),
  *   compare it with the library (Authors.compare) and queue missing works/updates.
  *   Every work appears as a preview (rating, warnings, pairings, characters, tags, summary).
- *   Results are cached per author in localStorage.
+ *   Results are cached per author in localStorage. Missing works your exclusions (Discover → Exclusions,
+ *   POST /api/discover/filter with context "author") rule out are folded away under "N hidden".
  *
  * All texts from AO3/FF.net are inserted as text nodes (FS.h), never as HTML.
  *
@@ -23,6 +24,7 @@ const AuthorPanel = (ctx) => {
   const SCAN_KEY = "fs-author-scans";
   const TOP_TAGS = 8;                   // this many tags per group, the rest via "all"
   const scans = {};                     // running scans per author: { running, progress } | { error }
+  const tasteHidden = {};               // per author + scan time: Map "site:sid" → reasons (or "loading")
   const expanded = new Set();           // expanded tag groups ("fandoms" | "pairings" | "genres")
   let currentKey = "";
 
@@ -149,12 +151,26 @@ const AuthorPanel = (ctx) => {
     // work list from an older version: no preview data yet
     if (cached.items.length && !cached.items.some(it => it.preview)) box.append(h("p", { class: "muted small" }, t("au.oldScan")));
 
-    const missing = cmp.missing.filter(matchesTag), updates = cmp.updates.filter(matchesTag);
+    // exclusions from the taste profile – checked once per loaded list, then re-rendered
+    const tkey = `${au.key}@${cached.at}`;
+    if (!tasteHidden[tkey] && cmp.missing.length) {
+      tasteHidden[tkey] = "loading";
+      FS.api("POST", "/api/discover/filter", { items: cmp.missing.filter(it => it.preview), context: "author" })
+        .then(f => { tasteHidden[tkey] = new Map(f.items.filter(r => r.hidden.length).map(r => [r.key, r.hidden])); })
+        .catch(() => { tasteHidden[tkey] = new Map(); })
+        .finally(() => { if (currentKey === au.key) render(currentKey); });
+    }
+    const hiddenMap = tasteHidden[tkey] instanceof Map ? tasteHidden[tkey] : new Map();
+    const isHidden = it => hiddenMap.has(`${it.site}:${it.sid}`);
+    const hiddenOnes = cmp.missing.filter(matchesTag).filter(isHidden);
+    const missing = cmp.missing.filter(matchesTag).filter(it => !isHidden(it)), updates = cmp.updates.filter(matchesTag);
     // "Download all": only what isn't in the queue yet (errors may try again)
     const open = [...missing, ...updates].filter(it => { const j = jobFor(it.site, it.sid); return !j || j.status === "error"; });
     if (open.length > 1) head.append(h("button", { class: "btn small primary", onclick: () => ctx.enqueue(open) }, t("au.allMissing", { n: open.length })));
     if (ctx.tagFilter && !missing.length && !updates.length) box.append(h("p", { class: "muted small" }, t("au.tagNoneOnline")));
     box.append(h("ul", { class: "online-list" }, ...missing.map(it => onlineRow(it, "missing")), ...updates.map(it => onlineRow(it, "update"))));
+    if (hiddenOnes.length) box.append(h("details", { class: "dc-hidden" }, h("summary", {}, t("au.hiddenTaste", { n: hiddenOnes.length })),
+      h("ul", { class: "online-list" }, ...hiddenOnes.map(it => onlineRow(it, "missing dc-hidden-card")))));
     return box;
   }
 

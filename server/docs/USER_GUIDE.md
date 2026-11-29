@@ -20,7 +20,7 @@ English (you can switch to German at any time, see [Language](#18-language)).
 12. [Author profiles](#12-author-profiles)
 13. [Statistics](#13-statistics)
 14. [Importing your AO3 and FF.net lists](#14-importing-your-ao3-and-ffnet-lists)
-15. [Discover: suggestions for you](#15-discover-suggestions-for-you)
+15. [Discover: suggestions, searches and exclusions](#15-discover-suggestions-for-you)
 16. [Reading on an e-reader or phone](#16-reading-on-an-e-reader-or-phone)
 17. [Backups and restoring](#17-backups-and-restoring)
 18. [Language](#18-language)
@@ -70,7 +70,7 @@ Nothing is sent to any cloud service. Your library lives in `~/.local/share/fans
    - creates the systemd user service `fanshelf` that runs **directly from this folder** and starts when you
      log in,
    - checks at the end that the right version answers. You should see
-     `✓ Fanshelf 4.5.0 is running:  http://127.0.0.1:7341/`.
+     `✓ Fanshelf 4.6.0 is running:  http://127.0.0.1:7341/`.
 3. Open `http://127.0.0.1:7341/` in Firefox. You see an empty library with three getting-started steps.
 
 The service restarts itself when files in the folder change (auto-reload). You only need to run
@@ -456,15 +456,80 @@ The reading state is **never downgraded** – a story you marked as *Read* stays
 
 ## 15. Discover: suggestions for you
 
-Open the compass icon in the library (or `/discover`).
+Open the compass icon in the library (or `/discover`). The page has five tabs. Whatever you already have is
+always left out, and your **exclusions** (15.5) apply to every list.
+
+### 15.1 Quick start
 
 1. Under **Starting points** Fanshelf lists your favorite **Pairings**, **Tags** and **Fandoms** from your AO3
-   stories, weighted by what you read, favorite and rate. Pick up to a few of them.
-2. Set the filters: **complete only**, **at least words**, **sorted by** (kudos / hits / bookmarks / latest
-   updates) and **Pages per starting point**.
-3. Click **Find suggestions**. The extension searches the matching AO3 tag pages.
-4. You get preview cards (*120 found · 85 new to you · 35 you already have*). Stories found via several
-   starting points come first (**found via:** …). Download what you like.
+   stories, weighted by what you read, favorite and rate. Pick up to four.
+2. Set **complete only**, **at least words**, **sorted by** and **Pages per starting point**.
+3. Click **Find suggestions**. Stories found via several starting points come first (**found via:** …).
+
+### 15.2 AO3 search
+
+Build your own AO3 search:
+
+| Field | Meaning |
+|---|---|
+| **Tags (all must occur)** | Type a pairing, character, fandom or tag and press Enter. The first one picks the AO3 page, all others must occur as well (e.g. *Harry Potter/Hermione Granger* + *Time Travel*). While you type, suggestions come from your library and – with extension 4.4 – from AO3 itself. |
+| **also exclude** | Tags that should not occur in *this* search (in addition to your exclusions). |
+| **main pairing must be** | Only stories where this is the *main* pairing (the pairing the author lists first). Side pairing → hidden. |
+| Status, Crossovers, words from/to, at least kudos, Language, updated within, sorted by, pages | AO3's own filters. |
+| **Search term** | AO3's “search within results” (title, summary, tags). |
+
+**Search** shows the results; **Save search …** stores it (15.4).
+
+### 15.3 FF.net
+
+FF.net has no tags, so there are two ways:
+
+- **Browse a fandom:** pick the fandom (FF.net fandoms of your library are listed; **Other …** takes the
+  address of any FF.net fandom page). Fanshelf loads FF.net's own filters for it: sort, time range, genre,
+  2nd genre, **without genre**, language, rating, length, status, **up to four characters** (tick **as a
+  pairing** so they must be paired), **without characters** (optionally a whole pairing) and world.
+- **Keyword search:** FF.net's search in title and/or summary, optionally limited to the chosen fandom, with
+  crossover, status, rating, length, language and sort.
+
+Under **Fanshelf also checks** you add rules FF.net can't do itself: **main pairing must be** (FF.net lists
+pairings in square brackets – the first bracket counts as main), **at least one of these words** and **none of
+these words** in title/summary, a word range and **complete only**.
+
+### 15.4 Saved searches
+
+**Save search …** under the AO3 or FF.net search asks for a name and offers **Check regularly and report new
+hits**. In the tab **Saved searches** you can run, edit (load into the form; **Save changes** or **Save as a
+new search**) and delete them, and choose how often they are checked (daily / weekly / monthly).
+
+With **report** on, the extension checks one due search per crawler run (while Firefox is open). New stories
+since the last check give a notification **Fanshelf: new suggestions (N)** – a click opens the search; new hits
+are marked **NEW** and the tab shows how many are new. The very first run only sets the starting point.
+
+### 15.5 Exclusions (your taste profile)
+
+Everything here applies to all suggestions – on AO3 it is built into the search address (so each page brings
+more fitting stories), on FF.net Fanshelf checks it itself. Changes are saved immediately.
+
+| Section | What it does |
+|---|---|
+| **Categories** | AO3 categories, e.g. **M/M (slash)** or **F/F (femslash)**. FF.net has no categories – with the tick below, words like “slash”, “yaoi”, “M/M” in an FF.net summary count, while “no slash” doesn't. |
+| **Pairing rules** | e.g. *Ginny Weasley/Harry Potter* → **never show**; *Ron Weasley/Hermione Granger* → **not as main pairing** (fine as a side pairing); *Harry Potter/Hermione Granger* → **not as side pairing** (only if it's the main pairing). Order doesn't matter, AO3 and FF.net names match (“Harry P.” = “Harry Potter”), `*` means anyone else (*Draco Malfoy/\** = every pairing with Draco). **Counts as main pairing:** the first, or the first 2–3 pairings. |
+| **Ratings**, **Warnings** | e.g. Explicit, Major Character Death. FF.net's M counts as Mature, K/K+ as General. |
+| **Tags**, **Characters**, **Fandoms** | Exact tags (AO3 tags, FF.net genres); characters also inside pairings; fandom names are matched loosely (“Naruto” = “Naruto (Anime & Manga)”). |
+| **Keywords** | Whole words in title, summary and tags (“no mpreg” doesn't count). |
+| **Only these languages** | Empty = all. |
+| **More** | **at least words**; **hide works in progress without an update for** 6 months / 1 / 2 years; **Also hide in authors' “Available online”**. |
+| **Not interested** | Stories you dismissed with ✕ – **Show again** brings one back. |
+
+**Right from the results:** click a pairing, tag or character chip on a card → **never show** / **not as main
+pairing** / **not as side pairing** (pairings) or **Always exclude …** (tags, characters). **✕** on a card means
+*not interested*. Hidden stories are listed under **N hidden (…) – show**, each with the reason.
+
+The author profile's **Available online** list folds excluded works away under **N hidden (exclusions) –
+show** (switch this off under **More**).
+
+> The FF.net search, AO3 tag suggestions and the background check of saved searches need the Fanshelf
+> extension **4.4.0** or newer; with an older one the page says so, AO3 searches still work.
 
 ## 16. Reading on an e-reader or phone
 

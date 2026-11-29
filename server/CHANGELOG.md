@@ -1,7 +1,36 @@
 # Changelog
 
 Server (`workspace_python/Fanshelf`) and extension (`workspace_firefox_addons/Fanshelf`) have their own version
-numbers; where possible they are kept in step (server 4.5.0, extension 4.3.0).
+numbers; where possible they are kept in step (server 4.6.0, extension 4.4.0).
+
+## 4.6.0 (server) / 4.4.0 (extension) – Discover your way
+
+- **Exclusions (taste profile)** that apply to every suggestion list: AO3 categories (e.g. M/M = no slash;
+  on FF.net recognized by words like “slash”/“yaoi” in the summary, “no slash” doesn't count), ratings,
+  warnings, tags, characters, fandoms, keywords, languages, minimum length, abandoned works in progress.
+- **Pairing rules with main and side pairing:** *never*, *not as main pairing* or *not as side pairing*; order
+  doesn't matter, AO3 and FF.net names match (“Harry P.” = “Harry Potter”), `*` = anyone else. Main pairing =
+  the first listed (or the first 2–3).
+- On AO3 the exclusions go straight into the search address (AO3's “Other tags to exclude”), so every page
+  brings more fitting works; everything is checked again by Fanshelf.
+- **AO3 search:** several tags that must all occur, extra exclusions, “main pairing must be”, status,
+  crossovers, words from/to, minimum kudos, language, updated within, sort, up to 5 pages, search term;
+  suggestions from the library and AO3's autocomplete.
+- **FF.net:** browse a fandom with FF.net's own filters (genres in/out, up to four characters, *as a pairing*,
+  characters/pairing out, rating, length, status, world, time range) or FF.net's keyword search; plus rules
+  Fanshelf checks itself (main pairing from the [brackets], keywords, length, complete only).
+- **Saved searches:** name, run, edit, delete; optionally checked by the crawler (daily/weekly/monthly) with a
+  notification for new stories; new hits marked **NEW**.
+- **Right from the results:** click a pairing/tag/character chip to exclude it (pairings: never/main/side), ✕ =
+  *not interested*; hidden works with their reason under “N hidden”.
+- The author profile's “Available online” folds excluded works away (can be switched off).
+- Preview cards show AO3 categories and kudos / FF.net favs.
+- Extension: FF.net fandom and search lists (`parseFfnList`, `collectFfnList`), FF.net filter form
+  (`parseFfnFilters`), story fandom (`ffnStoryFandom`), AO3 autocomplete, `discover` with `requests` and up to
+  5 pages (also FF.net), Cloudflare recovery for Discover, saved-search checks in the crawler; `status` reports
+  the extension version.
+- Tests: taste logic (names, main/side pairings, exclusions, URLs), Discover API, FF.net parsers, crawler check
+  of saved searches, end-to-end Discover flow; the e2e helper `until` now awaits async checks.
 
 ## 4.5.0 – Windows
 

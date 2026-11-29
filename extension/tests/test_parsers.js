@@ -201,7 +201,8 @@ const ffn = `<html><body>
   const blurbs = hooks.parseAo3Blurbs(load(docs["https://archiveofourown.org/users/astolat/works"], "https://archiveofourown.org/").doc);
   assert.strictEqual(JSON.stringify(blurbs[0]), JSON.stringify({ site: "ao3", sid: "1", title: "Werk 1", author: "astolat",
     fandoms: ["Harry Potter - J. K. Rowling"], chapters: 2, preview: {
-      rating: "Teen And Up Audiences", warnings: ["Graphic Depictions Of Violence"], relationships: ["Hermione Granger/Harry Potter"],
+      rating: "Teen And Up Audiences", categories: [], kudos: null, hits: null,
+      warnings: ["Graphic Depictions Of Violence"], relationships: ["Hermione Granger/Harry Potter"],
       characters: ["Harry Potter", "Hermione Granger"], genres: ["Time Travel", "Slow Burn"],
       summary: ["Erster Absatz & mehr.", "Zweiter Absatz."], words: 12345, complete: false, updated: "2026-11-20", language: "English" } }));
   assert.strictEqual(blurbs[1].preview.complete, true, "3/3 = complete");
@@ -225,7 +226,7 @@ const ffn = `<html><body>
   const fs_ = hooks.ffnAuthorStories(load(ffn, "https://www.fanfiction.net/u/2269863/Less-Wrong").doc);
   assert.strictEqual(JSON.stringify(fs_), JSON.stringify([{ site: "ffnet", sid: "5782108", title: "Harry Potter and the Methods of Rationality",
     author: "Less Wrong", fandoms: ["Harry Potter"], chapters: 122, preview: {
-      rating: "T", warnings: [], relationships: ["Harry P./Hermione G."], characters: ["Harry P.", "Hermione G.", "Draco M."],
+      rating: "T", warnings: [], categories: [], favs: 20000, follows: 15000, relationships: ["Harry P./Hermione G."], characters: ["Harry P.", "Hermione G.", "Draco M."],
       genres: ["Drama", "Humor"], summary: ["Petunia married a biochemist."], words: 660000, complete: true,
       updated: "2015-03-19", language: "English" } }]));
   assert.strictEqual(JSON.stringify(hooks.ffnCharacters("Harry P., Ginny W.")), JSON.stringify({ relationships: [], characters: ["Harry P.", "Ginny W."] }));
@@ -284,6 +285,81 @@ const ffn = `<html><body>
     assert.strictEqual(follows, "login", "login page recognized");
     console.log("✓ Import: AO3 account, history (date, visits, marked for later), FF.net lists with page change, not logged in");
   }).catch(e => { console.error(e); process.exit(1); });
+}
+
+// ---------- Discover: FF.net fandom list + search, filter choices, story fandom, AO3 extras ----------
+{
+  const zItem = (sid, gray, title = `Story ${sid}`) => `<div class="z-list zhover zpointer "><a class="stitle" href="/s/${sid}/1/X"><img class="lazy cimage" src="/image/1/75/">${title}</a>
+    <a href="/s/${sid}/13/X"><span class="icon-chevron-right"></span></a> by <a href="/u/16741263/AelDoh">AelDoh</a> <a class="reviews" href="/r/${sid}/">reviews</a>
+    <div class="z-indent z-padtop">Agatha notices discrepancies. HP/DM slash!<div class="z-padtop2 xgray">${gray}</div></div></div>`;
+  const browse = `<html><head><title>Harry Potter FanFiction Archive | FanFiction</title></head><body>
+    <div id="content_wrapper_inner"><a href="/crossovers/Harry-Potter/224/">Crossovers</a>
+    <form name="myform">
+      <select name="sortid"><option value="1">Sort: Update Date</option><option value="4">Favorites</option></select>
+      <select name="censorid"><option value="10">Rating: All</option><option value="-1">(? Ratings Guide)</option><option value="103">Rated K -&gt; T</option><option value="4">Rated M</option></select>
+      <select name="timerange"><option value="0">Time Range: All</option><option value="99">-</option><option value="3">Updated within 1 month</option></select>
+      <select name="genreid1"><option value="0">Genre (A): All</option><option value="2">Romance</option></select>
+      <select name="_genreid1"><option value="0">Genre</option><option value="10">Angst</option></select>
+      <select name="characterid1"><option value="0">All Characters (A)</option><option value="1">Harry P.</option><option value="5">Hermione G.</option></select>
+      <select name="_characterid1"><option value="0">Character (A)</option><option value="1">Harry P.</option><option value="5">Hermione G.</option></select>
+      <select name="verseid1"><option value="0">World: All</option><option value="447">Hogwarts</option></select>
+      <input type="checkbox" name="pm" value="1"> <select name="evil"><option value="1">x</option></select>
+    </form>
+    ${zItem("14586554", 'Rated: T - English - Adventure/Mystery - Chapters: 13 - Words: 44,320 - Reviews: 8 - Favs: 11 - Follows: 14 - Updated: <span data-xutime="1795967038">17m ago</span> - Published: <span data-xutime="1788102577">Aug 30</span> - [Harry P., Hermione G.] Ron W., [Draco M., Ginny W.]')}
+    ${zItem("200", 'Rated: M - English - Romance - Chapters: 2 - Words: 3,000 - Favs: 1 - Published: <span data-xutime="1345061780">Aug 15, 2012</span> - Harry P. - Complete')}
+    <center><a href="/book/Harry-Potter/?&srt=1&r=103&p=2">2</a> <a href="/book/Harry-Potter/?&srt=1&r=103&p=2">Next &#187;</a></center>
+    </div></body></html>`;
+  const { hooks, doc } = load(browse, "https://www.fanfiction.net/book/Harry-Potter/?&srt=1");
+  const list = hooks.parseFfnList(doc, "https://www.fanfiction.net/book/Harry-Potter/?&srt=1");
+  assert.strictEqual(list.length, 2);
+  const a = list[0];
+  assert.deepStrictEqual(JSON.parse(JSON.stringify([a.sid, a.title, a.author, a.chapters, a.fandoms])), ["14586554", "Story 14586554", "AelDoh", 13, ["Harry Potter"]]);
+  assert.deepStrictEqual([...a.preview.relationships], ["Harry P./Hermione G.", "Draco M./Ginny W."], "bracket pairings in order (first = main)");
+  assert.deepStrictEqual(JSON.parse(JSON.stringify([a.preview.rating, a.preview.words, a.preview.favs, a.preview.follows, a.preview.complete])), ["T", 44320, 11, 14, false]);
+  assert.ok(a.preview.summary[0].includes("slash"), "summary without the gray line");
+  assert.strictEqual(list[1].preview.complete, true);
+  assert.strictEqual(hooks.ffnNextPage(doc, "https://www.fanfiction.net/book/Harry-Potter/?&srt=1"), "https://www.fanfiction.net/book/Harry-Potter/?&srt=1&r=103&p=2");
+
+  const f = hooks.parseFfnFilters(doc);
+  assert.strictEqual(f.name, "Harry Potter");
+  assert.strictEqual(f.category_id, "224");
+  assert.deepStrictEqual([...Object.keys(f.fields)].sort(), ["_g1", "g1", "r", "srt", "t"], "only known selects, characters/worlds separately");
+  assert.deepStrictEqual([...f.fields.r.map(o => o.value)], ["10", "103", "4"], "help/separator entries dropped");
+  assert.deepStrictEqual([...f.characters.map(o => o.label)], ["Harry P.", "Hermione G."]);
+  assert.deepStrictEqual([...f.worlds.map(o => o.value)], ["447"]);
+  assert.strictEqual(f.pairing, true);
+
+  // search results: the fandom comes from the gray line; "ppage" pagination
+  const search = `<html><head><title>Search | FanFiction</title></head><body>
+    ${zItem("8432465", 'Black Butler - Rated: T - English - Chapters: 1 - Words: 772 - Reviews: 7 - Favs: 13 - Published: <span data-xutime="1345061780">Aug 15, 2012</span> - Sebastian M., Ciel P. - Complete', "<b>Time</b> Traveler")}
+    ${zItem("9", 'Crossover - Harry Potter &amp; Naruto - Rated: K+ - English - Chapters: 3 - Words: 9,000 - Published: <span data-xutime="1345061780">x</span>')}
+    <a href="?ready=1&keywords=time+travel&type=story&ppage=2">Next &#187;</a></body></html>`;
+  const s = load(search, "https://www.fanfiction.net/search/?ready=1&keywords=time+travel&type=story");
+  const found = s.hooks.parseFfnList(s.doc, "https://www.fanfiction.net/search/?ready=1&keywords=time+travel&type=story");
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(found.map(x => [x.sid, x.title, x.fandoms]))), [["8432465", "Time Traveler", ["Black Butler"]], ["9", "Story 9", ["Harry Potter", "Naruto"]]]);
+  assert.strictEqual(s.hooks.ffnNextPage(s.doc, "https://www.fanfiction.net/search/?ready=1&keywords=time+travel&type=story"),
+    "https://www.fanfiction.net/search/?ready=1&keywords=time+travel&type=story&ppage=2");
+
+  // the fandom of a saved story (breadcrumb)
+  const story = load(`<html><body><div id="pre_story_links"><span class="lc-left"><a class="xcontrast_txt" href="/book/">Books</a> » <a class="xcontrast_txt" href="/book/Harry-Potter/">Harry Potter</a></span></div></body></html>`,
+    "https://www.fanfiction.net/s/1/1/");
+  assert.deepStrictEqual({ ...story.hooks.ffnStoryFandom(story.doc) }, { name: "Harry Potter", url: "https://www.fanfiction.net/book/Harry-Potter/" });
+  const cross = load(`<html><body><div id="pre_story_links"><a href="/crossovers/">Crossover</a> » <a href="/Harry-Potter-and-Naruto-Crossovers/224/1402/">Harry Potter + Naruto Crossover</a></div></body></html>`,
+    "https://www.fanfiction.net/s/1/1/");
+  assert.deepStrictEqual({ ...cross.hooks.ffnStoryFandom(cross.doc) }, { name: "Harry Potter + Naruto", url: "https://www.fanfiction.net/Harry-Potter-and-Naruto-Crossovers/224/1402/" });
+
+  // AO3 blurb: categories, kudos, hits
+  const blurb = load(`<html><body><ol><li id="work_77" class="work blurb group"><div class="header module">
+    <h4 class="heading"><a href="/works/77">W</a> by <a rel="author" href="/users/x">x</a></h4>
+    <h5 class="fandoms heading"><a class="tag">Harry Potter - J. K. Rowling</a></h5>
+    <ul class="required-tags"><li><span class="rating-teen rating" title="Teen And Up Audiences"><span class="text">Teen</span></span></li>
+      <li><span class="category-multi category" title="F/M, M/M"><span class="text">F/M, M/M</span></span></li></ul></div>
+    <ul class="tags commas"><li class="relationships"><a class="tag">Harry Potter/Hermione Granger</a></li></ul>
+    <dl class="stats"><dd class="words">50,000</dd><dd class="chapters">10/10</dd><dd class="kudos"><a>1,234</a></dd><dd class="hits">56,789</dd></dl></li></ol></body></html>`,
+    "https://archiveofourown.org/tags/x/works");
+  const [w] = blurb.hooks.parseAo3Blurbs(blurb.doc);
+  assert.deepStrictEqual(JSON.parse(JSON.stringify([w.preview.categories, w.preview.kudos, w.preview.hits])), [["F/M", "M/M"], 1234, 56789]);
+  console.log("✓ Discover: FF.net fandom list + search (pairings, fandoms, pages), filter choices, story fandom, AO3 categories/kudos");
 }
 
 // ---------- AO3 series ----------

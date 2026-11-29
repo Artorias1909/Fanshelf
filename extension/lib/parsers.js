@@ -338,8 +338,12 @@
     const tags = cls => [...li.querySelectorAll(`ul.tags li.${cls} a.tag`)].map(txt);
     const req = cls => { const el = li.querySelector(`ul.required-tags span.${cls}`); return el ? (el.getAttribute("title") || txt(el)) : ""; };
     const chapters = txt(li.querySelector("dd.chapters")).split("/");
+    const cat = req("category");
     return {
       rating: req("rating"),
+      categories: cat && !/^No category$/i.test(cat) ? cat.split(/,\s*/).map(x => x.trim()).filter(Boolean) : [],
+      kudos: li.querySelector("dd.kudos") ? num(txt(li.querySelector("dd.kudos"))) : null,
+      hits: li.querySelector("dd.hits") ? num(txt(li.querySelector("dd.hits"))) : null,
       warnings: tags("warnings"),
       relationships: tags("relationships"),
       characters: tags("characters"),
@@ -405,6 +409,9 @@
     return {
       rating: ((meta.match(/Rated:\s*(?:Fiction\s+)?([KTM]\+?)/) || [])[1]) || "",
       warnings: [],
+      categories: [],
+      favs: num((meta.match(/Favs:\s*([\d,]+)/) || [])[1]) || 0,
+      follows: num((meta.match(/Follows:\s*([\d,]+)/) || [])[1]) || 0,
       ...ffnCharacters(chars),
       genres,
       summary: summary ? [summary] : [],
@@ -480,7 +487,7 @@
 
   /** Next page of an FF.net list ("Next »") or null. */
   function ffnNextPage(doc, base) {
-    const a = [...doc.querySelectorAll("a[href]")].find(x => /^\s*next\b/i.test(txt(x)) && /[?&]p=\d+/.test(x.getAttribute("href")));
+    const a = [...doc.querySelectorAll("a[href]")].find(x => /^\s*next\b/i.test(txt(x)) && /[?&]p(?:page)?=\d+/.test(x.getAttribute("href")));
     return a ? new URL(a.getAttribute("href"), base).href : null;
   }
 
@@ -549,6 +556,89 @@
     }).filter(Boolean);
   }
 
+  // ============================== Discover: FF.net fandom lists and keyword search ==============================
+  /** Fandom name of an FF.net list page ("Harry Potter FanFiction Archive | FanFiction" → "Harry Potter"). */
+  function ffnPageFandom(doc) {
+    return (doc.title || "").split("|")[0].replace(/\s+(FanFiction Archive|Crossover|Crossovers)\s*$/i, "").trim();
+  }
+
+  /**
+   * Stories of an FF.net fandom page (/book/Harry-Potter/?…) or search result (/search/?…):
+   * [{site, sid, title, author, fandoms, chapters, preview}]. In search results the gray line starts with
+   * the fandom ("Harry Potter - Rated: T - …", crossovers "Crossover - Harry Potter & Naruto - Rated: …").
+   */
+  function parseFfnList(doc, url = "") {
+    const pageFandom = /\/search\//.test(url) ? "" : ffnPageFandom(doc);
+    return [...doc.querySelectorAll("div.z-list")].map(z => {
+      const a = z.querySelector("a.stitle");
+      const sid = a && (a.getAttribute("href").match(/^\/s\/(\d+)/) || [])[1];
+      if (!sid) return null;
+      const au = z.querySelector("a[href^='/u/']");
+      const meta = txt(z.querySelector(".z-padtop2.xgray, .xgray"));
+      let fandoms = pageFandom ? [pageFandom] : [];
+      const head = meta.split(/\s+-\s+Rated:/)[0];
+      if (head !== meta && head) {
+        const f = head.replace(/^Crossover\s+-\s+/, "");
+        fandoms = /^Crossover\s+-/.test(head) ? f.split(/\s+&\s+/).map(x => x.trim()).filter(Boolean) : [f.trim()];
+      }
+      return { site: "ffnet", sid, title: txt(a), author: txt(au), fandoms,
+               chapters: num((meta.match(/Chapters:\s*([\d,]+)/) || [])[1]) || 1,
+               preview: ffnListPreview(z) };
+    }).filter(Boolean);
+  }
+
+  /** All stories of an FF.net list over up to `maxPages` pages ("Next »", p= or ppage=). */
+  async function collectFfnList(url, opts = {}) {
+    const { progress = () => {}, maxPages = 1, delayMs = 1500 } = opts;
+    const out = new Map();
+    for (let page = 1; url && page <= maxPages; page++) {
+      progress({ page, pages: maxPages, found: out.size });
+      const doc = await fetchDoc(url, opts);
+      for (const it of parseFfnList(doc, url)) if (!out.has(it.sid)) out.set(it.sid, it);
+      url = ffnNextPage(doc, url);
+      if (url && page < maxPages) await sleep(delayMs);
+    }
+    return [...out.values()];
+  }
+
+  /** FF.net's filter selects (name on the page → URL parameter, see FF.net's process_filter()). */
+  const FFN_FILTER_SELECTS = {
+    sortid: "srt", timerange: "t", genreid1: "g1", genreid2: "g2", _genreid1: "_g1", languageid: "lan", censorid: "r",
+    length: "len", statusid: "s", verseid1: "v1", _verseid1: "_v1", characterid1: "c1", characterid2: "c2",
+    characterid3: "c3", characterid4: "c4", _characterid1: "_c1", _characterid2: "_c2",
+  };
+
+  /**
+   * Filter choices of an FF.net fandom page → {name, category_id, fields: {srt: [{value, label}], …},
+   * characters: [{value, label}], worlds: [...], pairing: bool}. Character/world lists are the same for all
+   * of their selects, so they are returned once.
+   */
+  function parseFfnFilters(doc) {
+    const fields = {};
+    let characters = [], worlds = [];
+    for (const sel of doc.querySelectorAll("select[name]")) {
+      const key = FFN_FILTER_SELECTS[sel.getAttribute("name")];
+      if (!key) continue;
+      const opts = [...sel.querySelectorAll("option")].map(o => ({ value: o.getAttribute("value") || "", label: txt(o) }))
+        .filter(o => /^-?\d+$/.test(o.value) && o.value !== "-1" && o.value !== "99");
+      if (/^_?c\d$/.test(key)) { if (opts.length > characters.length) characters = opts.filter(o => o.value !== "0"); continue; }
+      if (/^_?v\d$/.test(key)) { if (opts.length > worlds.length) worlds = opts.filter(o => o.value !== "0"); continue; }
+      fields[key] = opts;
+    }
+    const cat = [...doc.querySelectorAll("a[href]")].map(a => a.getAttribute("href"))
+      .map(h => (h.match(/^\/crossovers\/[^/]+\/(\d+)\//) || h.match(/[?&]cid1=(\d+)/) || [])[1]).find(Boolean);
+    return { name: ffnPageFandom(doc), category_id: cat || null, fields, characters, worlds,
+             pairing: !!doc.querySelector("input[name='pm']") };
+  }
+
+  /** Fandom page of an FF.net story (breadcrumb "Books » Harry Potter") → {name, url} or null. */
+  function ffnStoryFandom(doc, origin = FFN_ORIGIN) {
+    const links = [...doc.querySelectorAll("#pre_story_links a[href]")];
+    const a = links[links.length - 1];
+    if (!a) return null;
+    return { name: txt(a).replace(/\s*Crossover$/, ""), url: new URL(a.getAttribute("href"), origin).href };
+  }
+
   /** Title, author, fandoms and chapter count of the currently open page (for matching, without download) */
   function pageMeta(doc, site) {
     if (site === "ao3") {
@@ -565,6 +655,7 @@
   global.FanshelfParsers = {
     pageMeta, parseAo3Series, parseSeriesPage, fetchSeries,
     parseAo3Blurbs, detectList, collectAo3List, ffnAuthorStories, ffnCharacters,
+    parseFfnList, collectFfnList, parseFfnFilters, ffnStoryFandom, ffnPageFandom,
     ao3Username, parseAo3Readings, ffnUserList, ffnNextPage, collectImport, isLoginPage,
     AO3_ORIGIN, FFN_ORIGIN, SITE_NAMES, FetchError, sleep, fetchDoc, detect, isCloudflare,
     ao3ChapterCountOnPage, ao3NeedsLogin, parseAo3, downloadAo3,

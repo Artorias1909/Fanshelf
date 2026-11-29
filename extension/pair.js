@@ -9,7 +9,8 @@
 
   // only these commands may the app send to the extension
   const ALLOWED = new Set(["queueState", "enqueue", "queueRemove", "queueRetry", "queueClear", "queueCancel",
-                           "authorWorks", "importSource", "discover", "status"]);
+                           "authorWorks", "importSource", "discover", "status",
+                           "ffnFandom", "ffnFilters", "ao3Autocomplete"]);
   const toPage = payload => window.postMessage(JSON.stringify({ source: "fanshelf-ext", ...payload }), location.origin);
 
   window.addEventListener("message", async ev => {

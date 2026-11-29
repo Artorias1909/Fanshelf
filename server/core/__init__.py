@@ -1,3 +1,3 @@
 """Fanshelf core: database, matching, sanitizing and EPUB export (Python standard library only)."""
 
-VERSION = "4.5.0"
+VERSION = "4.6.0"

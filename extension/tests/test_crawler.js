@@ -45,6 +45,7 @@ function fakeSite(url) {
     if (u.pathname === "/series/501") return html(`<html><body><h2 class="heading">Testserie</h2><dl class="series meta group"><dd><dl class="stats"><dt class="works">Works:</dt><dd>2</dd><dt>Complete:</dt><dd>Yes</dd></dl></dd></dl>
       <ul class="series work index group"><li id="work_102" class="work"><h4 class="heading"><a href="/works/102">AO3 Story</a></h4></li><li id="work_888" class="work"><h4 class="heading"><a href="/works/888">Teil Zwei</a></h4></li></ul></body></html>`);
     if (u.pathname === "/works/103") return html("<html><body>Error 404</body></html>", 404);              // deleted
+    if (u.pathname === "/tags/Time%20Travel/works") return html(tagPage(searchWorks));                    // saved search
   }
   if (u.hostname === "www.fanfiction.net") {
     const m = u.pathname.match(/^\/s\/(\d+)\/(\d+)/);
@@ -53,6 +54,13 @@ function fakeSite(url) {
   }
   return html("nope", 500);
 }
+
+// AO3 tag page for the saved-search check: works with category + pairing
+let searchWorks = [[301, "F/M", "Harry Potter/Hermione Granger"], [302, "M/M", "Draco Malfoy/Harry Potter"]];
+const tagPage = works => `<html><body><div id="main"><h2 class="heading">1 - ${works.length} of ${works.length} Works in Time Travel</h2><ol class="work index group">
+${works.map(([id, cat, rel]) => `<li id="work_${id}" class="work blurb group"><div class="header module"><h4 class="heading"><a href="/works/${id}">Work ${id}</a> by <a rel="author" href="/users/x">x</a></h4>
+<h5 class="fandoms heading"><a class="tag">Harry Potter - J. K. Rowling</a></h5><ul class="required-tags"><li><span class="rating" title="Teen And Up Audiences"></span></li><li><span class="category" title="${cat}"></span></li></ul></div>
+<ul class="tags commas"><li class="relationships"><a class="tag">${rel}</a></li></ul><dl class="stats"><dd class="words">40,000</dd><dd class="chapters">3/3</dd></dl></li>`).join("")}</ol></div></body></html>`;
 
 // ---------- server with a prepared database ----------
 const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "fanshelf-test-"));
@@ -159,6 +167,30 @@ const api = async (method, p, body) => (await fetch(BASE + p, { method, headers:
 
   // the second run didn't load the series again (fresh)
   assert.strictEqual(requests.filter(u => u.includes("/series/501")).length, 1);
+
+  // ---------- saved Discover search: checked by the crawler, new hits reported ----------
+  await api("PATCH", "/api/settings", { crawl_enabled: true });
+  await api("PUT", "/api/taste", { categories: ["M/M"] });
+  const search = await api("POST", "/api/searches", { name: "Time travel", notify: true, spec: { site: "ao3", include: ["Time Travel"] } });
+  const notesBefore = notes.length;
+  await bg.crawl();
+  const tagUrl = requests.filter(u => u.includes("/tags/Time%20Travel/works")).at(-1);
+  assert(tagUrl && tagUrl.includes("excluded_tag_names%5D=M%2FM"), "taste exclusions go into the AO3 address: " + tagUrl);
+  let listed = (await api("GET", "/api/searches"))[0];
+  assert.strictEqual(listed.hits, 1, "M/M work hidden by the taste profile");
+  assert.strictEqual(notes.length, notesBefore, "first run = baseline, no notification");
+  // a week later there is a new work
+  searchWorks = [...searchWorks, [303, "Gen", ""]];
+  execFileSync(PYTHON, ["-c", `import sqlite3; c = sqlite3.connect(${JSON.stringify(dataDir + "/library.db")}); c.execute("UPDATE saved_searches SET last_run = 1"); c.commit()`]);
+  await bg.crawl();
+  listed = (await api("GET", "/api/searches"))[0];
+  assert.deepStrictEqual([listed.hits, listed.unseen], [2, 1]);
+  const searchNote = notes.slice(notesBefore).find(([id]) => id.startsWith(`fs-search-${search.id}-`));
+  assert(searchNote && searchNote[1].title === "Fanshelf: new suggestions (1)", JSON.stringify(notes.slice(notesBefore)));
+  assert((await api("GET", "/api/crawl/status")).report.searches === 1, "report counts the checked search");
+  await bg.crawl();
+  assert.strictEqual(requests.filter(u => u.includes("/tags/Time%20Travel/works")).length, 2, "not due again right away");
   console.log("✓ Crawler: updates downloaded (AO3 + FF.net), unchanged, 404, Cloudflare pause, series fetched, report, notifications, on/off");
+  console.log("✓ Saved searches: checked by the crawler with the taste profile, baseline, new hits reported once");
   server.kill();
 })().catch(e => { console.error(e); server.kill(); process.exit(1); });

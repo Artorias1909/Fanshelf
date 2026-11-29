@@ -39,7 +39,7 @@ from urllib.parse import parse_qs, quote, urlparse
 APP_DIR = Path(__file__).resolve().parent
 sys.path.insert(0, str(APP_DIR))
 
-from core import VERSION, backup, opds, security  # noqa: E402
+from core import VERSION, backup, opds, security, taste  # noqa: E402
 from core.db import Library  # noqa: E402
 from core.epub import build_epub, safe_filename  # noqa: E402
 from core.errors import NotFound  # noqa: E402
@@ -552,6 +552,81 @@ class Handler(BaseHTTPRequestHandler):
         self.lib.set_shelf(story_id, int(p.get("shelf_id")), bool(p.get("member")))
         self._send(200, {"ok": True})
 
+    # ------------------------------------------------------------------ discover (core/taste.py, core/db_discover.py)
+    @route("GET", r"/api/taste")
+    def taste_get(self, query):
+        """Taste profile plus the fixed AO3 choices (categories, ratings, warnings)."""
+        self._send(200, {"taste": self.lib.get_taste(), "choices": {
+            "categories": taste.AO3_CATEGORIES, "ratings": taste.AO3_RATINGS, "warnings": taste.AO3_WARNINGS,
+            "slash_words": taste.SLASH_WORDS}})
+
+    @route("PUT", r"/api/taste")
+    def taste_put(self, query):
+        """Replace the taste profile → the stored version."""
+        self._send(200, {"taste": self.lib.set_taste(self._json_body())})
+
+    @route("POST", r"/api/discover/plan")
+    def discover_plan(self, query):
+        """Search specs → URLs for the extension ``{specs: [...]}`` → ``{requests: [{url, site, pages, spec}]}``."""
+        self._send(200, self.lib.plan_searches(self._json_body().get("specs")))
+
+    @route("POST", r"/api/discover/filter")
+    def discover_filter(self, query):
+        """Apply taste, "not interested", library and search to a loaded list ``{items, spec?, search_id?, context?}``."""
+        p = self._json_body()
+        sid = p.get("search_id")
+        context = p.get("context") if p.get("context") in ("discover", "author", "check") else "discover"
+        self._send(200, self.lib.filter_items(p.get("items"), p.get("spec"), int(sid) if str(sid or "").isdigit() else None, context))
+
+    @route("GET", r"/api/discover/ffn-fandoms")
+    def discover_ffn_fandoms(self, query):
+        """FF.net fandoms of the library (+ remembered addresses) for the FF.net search."""
+        self._send(200, self.lib.ffn_fandoms())
+
+    @route("POST", r"/api/discover/ffn-fandoms")
+    def discover_ffn_fandom_save(self, query):
+        """Remember an FF.net fandom address ``{name, url, category_id?}``."""
+        p = self._json_body()
+        self._send(200, self.lib.remember_ffn_fandom(p.get("name"), p.get("url"), p.get("category_id")))
+
+    @route("GET", r"/api/dismissed")
+    def dismissed_list(self, query):
+        self._send(200, self.lib.list_dismissed())
+
+    @route("POST", r"/api/dismissed")
+    def dismissed_add(self, query):
+        """Mark a suggestion "not interested" ``{site, sid, title?, author?}``."""
+        self.lib.dismiss(self._json_body())
+        self._send(200, {"ok": True})
+
+    @route("DELETE", r"/api/dismissed/(ao3|ffnet)/(\d+)")
+    def dismissed_remove(self, site, sid, query):
+        self.lib.undismiss(site, str(sid))
+        self._send(200, {"ok": True})
+
+    @route("GET", r"/api/searches")
+    def searches_list(self, query):
+        self._send(200, self.lib.list_searches())
+
+    @route("GET", r"/api/searches/due")
+    def searches_due(self, query):
+        """Saved searches the extension should check now, with their URLs."""
+        self._send(200, self.lib.due_searches(int(_param(query, "limit", "1") or 1)))
+
+    @route("POST", r"/api/searches")
+    def search_create(self, query):
+        """Save a search ``{name, spec, notify?, interval_days?}``."""
+        self._send(200, self.lib.create_search(self._json_body()))
+
+    @route("PATCH", r"/api/searches/(\d+)")
+    def search_update(self, search_id, query):
+        self._send(200, self.lib.update_search(int(search_id), self._json_body()))
+
+    @route("DELETE", r"/api/searches/(\d+)")
+    def search_delete(self, search_id, query):
+        self.lib.delete_search(int(search_id))
+        self._send(200, {"ok": True})
+
     # ------------------------------------------------------------------ bookmarks
     @route("POST", r"/api/stories/(\d+)/bookmarks")
     def bookmark_add(self, story_id, query):
@@ -600,7 +675,7 @@ class Handler(BaseHTTPRequestHandler):
         """Store the report of a crawler run."""
         p = self._json_body()
         self.lib.set_state("crawl_report", {k: p.get(k) for k in
-                                            ("started", "finished", "checked", "updated", "errors", "paused", "version")})
+                                            ("started", "finished", "checked", "updated", "errors", "paused", "version", "searches")})
         self.lib.set_state("extension_seen", time.time())
         self._send(200, {"ok": True})
 

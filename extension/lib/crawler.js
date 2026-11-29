@@ -13,7 +13,10 @@
  *      (lib/cfrecover.js, without asking the user); if it works, the story is checked again right away.
  *      Otherwise – and on rate limits – the site is paused for 30 minutes; the story then does NOT
  *      count as checked and comes up again in the next run.
- *   5. Report to the server (POST /api/crawl/report) and a notification if needed.
+ *   5. Saved Discover searches with "report new hits": one due search per run (GET /api/searches/due) is
+ *      loaded like on the Discover page and handed to the server (POST /api/discover/filter, context
+ *      "check"); new hits → a notification. Skipped while its site is paused.
+ *   6. Report to the server (POST /api/crawl/report) and a notification if needed.
  *
  * The crawler has no browser dependencies of its own except `storage`; everything else is passed in.
  */
@@ -34,8 +37,10 @@
    * @param {(updates:object[]) => void} deps.notify  notification about updates found
    * @param {string} deps.version      extension version (goes into the report)
    * @param {Function} [deps.recover]   Cloudflare recovery (FanshelfCloudflare.recover)
+   * @param {{load: (requests:object[]) => Promise<{items, errors}>, notify: (search, n:number) => void}} [deps.searches]
+   *        saved searches: load their lists (background.js discover) and report new hits
    */
-  function create({ api, fetchImpl, queue, getSettings, storage, notify, version, recover = null }) {
+  function create({ api, fetchImpl, queue, getSettings, storage, notify, version, recover = null, searches = null }) {
     const st = { running: false, progress: null, pausedUntil: { ao3: 0, ffnet: 0 }, lastReport: null };
     const jitter = () => GAP_MS[0] + Math.random() * (GAP_MS[1] - GAP_MS[0]);
 
@@ -118,6 +123,26 @@
       }
     }
 
+    /** Check one due saved search (see step 5 above). → number of searches checked (0/1). */
+    async function checkSearches(settings) {
+      if (!searches) return 0;
+      const due = await api("GET", "/api/searches/due?limit=1").catch(() => []);
+      let done = 0;
+      for (const search of due || []) {
+        if (search.requests.some(r => Date.now() < (st.pausedUntil[r.site] || 0))) continue;
+        st.progress = { done: 0, total: 1, current: search.name };
+        const res = await searches.load(search.requests);
+        const blocked = (res.errors || []).filter(e => e.error === "rate_limit" || e.error === "cloudflare");
+        for (const e of blocked) st.pausedUntil[e.site] = Date.now() + PAUSE_MS;
+        if (blocked.length) await storage.set({ pausedUntil: st.pausedUntil });
+        if ((res.errors || []).length && !(res.items || []).length) continue;   // nothing loaded → try again next run
+        const f = await api("POST", "/api/discover/filter", { items: res.items, search_id: search.id, context: "check" });
+        done++;
+        if (f.counts.new && settings.crawl_notify) searches.notify(search, f.counts.new);
+      }
+      return done;
+    }
+
     /**
      * One run. Never runs twice at once; automatic runs wait until the queue is empty.
      * @param {{manual?: boolean}} opts  manual = via "Check now" (even if the crawler is off)
@@ -149,6 +174,7 @@
           st.progress.done++;
           if (st.progress.done < due.items.length) await P.sleep(jitter());
         }
+        report.searches = await checkSearches(settings).catch(e => { console.warn("[fanshelf] search check failed", e); return 0; });
       } catch (e) {
         console.warn("[fanshelf] crawl failed", e);
       } finally {

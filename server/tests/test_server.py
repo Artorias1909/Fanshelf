@@ -81,6 +81,125 @@ class SanitizerTest(unittest.TestCase):
         self.assertIn('class="fs-notes"', out); self.assertNotIn("evil", out); self.assertNotIn("foo", out)
 
 
+class TasteTest(unittest.TestCase):
+    """Taste profile and search specs (core/taste.py) – pure logic."""
+
+    def item(self, site="ao3", **preview):
+        base = {"rating": "Teen And Up Audiences", "categories": [], "warnings": [], "relationships": [],
+                "characters": [], "genres": [], "summary": [], "words": 20000, "complete": True,
+                "updated": "2026-11-01", "language": "English"}
+        base.update(preview)
+        return {"site": site, "sid": "1", "title": preview.pop("title", "T"), "author": "A",
+                "fandoms": ["Harry Potter - J. K. Rowling"], "preview": base}
+
+    def test_names_and_pairings(self):
+        from core import taste as T
+        self.assertTrue(T.names_match("Harry Potter", "Harry P."))
+        self.assertTrue(T.names_match("Harry", "Harry Potter"))
+        self.assertTrue(T.names_match("Albus Severus Potter", "Albus S. P."))
+        self.assertFalse(T.names_match("Harry Potter", "Draco Malfoy"))
+        self.assertFalse(T.names_match("Ron Weasley", "Ginny Weasley"))
+        self.assertTrue(T.pairing_matches("Harry Potter/Draco Malfoy", ["Draco M.", "Harry P."]), "order doesn't matter")
+        self.assertTrue(T.pairing_matches("Draco Malfoy/*", ["Draco Malfoy", "Hermione Granger", "Harry Potter"]))
+        self.assertFalse(T.pairing_matches("Draco Malfoy/Harry Potter", ["Draco Malfoy", "Harry Potter", "Ron Weasley"]),
+                         "without * the pairing must have exactly these people")
+
+    def test_main_and_side_pairings(self):
+        from core import taste as T
+        taste = T.normalize_taste({"pairings": [{"pair": "Ron Weasley/Hermione Granger", "rule": "not_main"},
+                                                {"pair": "Harry Potter/Hermione Granger", "rule": "not_side"}]})
+        main_rh = self.item(relationships=["Hermione Granger/Ron Weasley", "Harry Potter/Ginny Weasley"])
+        side_rh = self.item(relationships=["Harry Potter/Draco Malfoy", "Hermione Granger/Ron Weasley"])
+        side_hh = self.item(relationships=["Ginny Weasley/Luna Lovegood", "Harry Potter/Hermione Granger"])
+        main_hh = self.item(relationships=["Harry Potter/Hermione Granger", "Ron Weasley & Harry Potter"])
+        self.assertEqual([r[0] for r in T.evaluate(main_rh, taste)], ["pairing"], "Ron/Hermione as main pairing → hidden")
+        self.assertEqual(T.evaluate(side_rh, taste), [], "as side pairing it's fine")
+        self.assertEqual([r[0] for r in T.evaluate(side_hh, taste)], ["pairing"], "Harry/Hermione only as main")
+        self.assertEqual(T.evaluate(main_hh, taste), [], "'&' (friendship) is no pairing")
+        wide = T.normalize_taste({**taste, "main_pairings": 2})
+        self.assertEqual(T.evaluate(side_hh, wide), [], "with two main pairings the second one counts as main")
+        ffn = self.item("ffnet", relationships=["Ron W./Hermione G."], rating="T")
+        self.assertEqual([r[0] for r in T.evaluate(ffn, taste)], ["pairing"], "FF.net names match AO3 names")
+
+    def test_exclusions(self):
+        from core import taste as T
+        taste = T.normalize_taste({"categories": ["M/M"], "ratings": ["Mature", "Explicit"], "warnings": ["Major Character Death"],
+                                   "tags": ["Time Travel"], "fandoms": ["Naruto"], "characters": ["Ginny Weasley"],
+                                   "keywords": ["mpreg"], "languages": ["English"], "min_words": 10000,
+                                   "stale_wip_days": 365, "pairings": [{"pair": "Draco Malfoy/*", "rule": "never"}]})
+        codes = lambda it, spec=None: [r[0] for r in T.evaluate(it, taste, spec)]  # noqa: E731
+        self.assertEqual(codes(self.item()), [])
+        self.assertEqual(codes(self.item(categories=["M/M", "F/M"])), ["category"])
+        self.assertEqual(codes(self.item(rating="Explicit")), ["rating"])
+        self.assertEqual(codes(self.item("ffnet", rating="M")), ["rating"], "FF.net M counts as Mature")
+        self.assertEqual(codes(self.item(warnings=["Major Character Death"])), ["warning"])
+        self.assertEqual(codes(self.item(genres=["time travel"])), ["tag"], "tags case-insensitive")
+        self.assertEqual(codes(self.item(characters=["Ginny W."])), ["character"])
+        self.assertEqual(codes(self.item(summary=["An MPREG story."])), ["keyword"])
+        self.assertEqual(codes(self.item(summary=["Definitely no mpreg!"])), [], "negated mention doesn't count")
+        self.assertEqual(codes(self.item(language="Deutsch")), ["language"])
+        self.assertEqual(codes(self.item(words=500)), ["words"])
+        self.assertEqual(codes(self.item(complete=False, updated="2020-01-01")), ["stale"])
+        self.assertEqual(codes(self.item(relationships=["Draco Malfoy/Hermione Granger"])), ["pairing"])
+        fandom = self.item(); fandom["fandoms"] = ["Naruto (Anime & Manga)"]
+        self.assertEqual(codes(fandom), ["fandom"], "fandom names are normalized")
+        # FF.net has no categories: "M/M" also catches slash words – but not "no slash"
+        self.assertEqual(codes(self.item("ffnet", rating="T", summary=["HP/DM slash. Don't like, don't read"])), ["category"])
+        self.assertEqual(codes(self.item("ffnet", rating="T", summary=["Harry/Hermione, no slash"])), [])
+        self.assertEqual(codes(self.item("ffnet", rating="T", summary=["A YAOI fic"])), ["category"])
+        off = T.normalize_taste({**taste, "slash_words": False})
+        self.assertEqual(T.evaluate(self.item("ffnet", rating="T", summary=["A yaoi fic"]), off), [])
+
+    def test_spec_filters(self):
+        from core import taste as T
+        taste = T.normalize_taste({})
+        spec = T.normalize_spec({"site": "ffnet", "mode": "search", "keywords": "time travel",
+                                 "require_main": "Harry Potter/Hermione Granger", "keywords_any": ["time travel", "time-travel"],
+                                 "keywords_none": ["slash"], "min_words": 50000, "complete_only": True})
+        good = self.item("ffnet", rating="T", relationships=["Harry P./Hermione G."], summary=["Time travel fix-it"],
+                         words=90000, complete=True)
+        self.assertEqual(T.evaluate(good, taste, spec), [])
+        side = self.item("ffnet", rating="T", relationships=["Ron W./Lavender B.", "Harry P./Hermione G."],
+                         summary=["Time travel"], words=90000)
+        self.assertIn("not_main", [r[0] for r in T.evaluate(side, taste, spec)])
+        self.assertIn("no_keyword", [r[0] for r in T.evaluate(self.item("ffnet", relationships=["Harry P./Hermione G."],
+                                                                          words=90000), taste, spec)])
+        self.assertIn("incomplete", [r[0] for r in T.evaluate(dict(good, preview=dict(good["preview"], complete=False)), taste, spec)])
+
+    def test_plan_urls(self):
+        import urllib.parse as up
+        from core import taste as T
+        taste = T.normalize_taste({"categories": ["M/M"], "ratings": ["Mature"], "characters": ["Ginny Weasley", "Ron W.", "Harry"],
+                                   "keywords": ["mpreg"], "pairings": [{"pair": "Draco Malfoy/Harry Potter", "rule": "never"},
+                                                                       {"pair": "Ron Weasley/Hermione Granger", "rule": "not_main"},
+                                                                       {"pair": "Draco Malfoy/*", "rule": "never"}]})
+        [req] = T.plan(T.normalize_spec({"site": "ao3", "include": ["Harry Potter/Hermione Granger", "Time Travel"],
+                                         "exclude": ["Character Bashing"], "complete": "T", "kudos_min": 100, "language": "en",
+                                         "updated_within_days": 30, "words_from": 50000, "pages": 3}), taste)
+        u = up.urlparse(req["url"])
+        self.assertEqual(u.path, "/tags/Harry%20Potter*s*Hermione%20Granger/works")
+        q = dict(up.parse_qsl(u.query))
+        excluded = q["work_search[excluded_tag_names]"].split(",")
+        self.assertEqual(excluded, ["M/M", "Mature", "Ginny Weasley", "Draco Malfoy/Harry Potter", "Character Bashing"],
+                         "only full names, only 'never' rules without *, no keywords")
+        self.assertEqual(q["work_search[other_tag_names]"], "Time Travel")
+        self.assertEqual((q["work_search[complete]"], q["work_search[kudos_count]"], q["work_search[language_id]"],
+                          q["work_search[words_from]"]), ("T", ">99", "en", "50000"))
+        self.assertIn("work_search[date_from]", q)
+        self.assertEqual(req["pages"], 3)
+        [ffn] = T.plan(T.normalize_spec({"site": "ffnet", "mode": "browse", "fandom_url": "https://www.fanfiction.net/book/Harry-Potter",
+                                         "filters": {"srt": "4", "_g1": "10", "c1": "1", "c2": "5", "pm": "1", "evil": "1", "g1": "0"}}), taste)
+        self.assertEqual(ffn["url"], "https://www.fanfiction.net/book/Harry-Potter/?&srt=4&_g1=10&r=103&c1=1&c2=5&pm=1",
+                         "unknown/empty parameters dropped; rating from the taste (no M → K–T)")
+        [srch] = T.plan(T.normalize_spec({"site": "ffnet", "mode": "search", "keywords": "time travel", "categoryid": "224",
+                                          "match": "summary", "evil": "x"}), taste)
+        self.assertEqual(srch["url"], "https://www.fanfiction.net/search/?ready=1&keywords=time+travel&type=story&censorid=103&match=summary&categoryid=224")
+        with self.assertRaises(ValueError):
+            T.normalize_spec({"site": "ffnet", "mode": "browse", "fandom_url": "https://evil.example/book/x/"})
+        with self.assertRaises(ValueError):
+            T.normalize_spec({"site": "ao3", "include": []})
+
+
 def wait_port_closed(port, timeout=15):
     """Wait until nothing answers on ``port`` any more (so the data folder can be deleted, also on Windows)."""
     end = time.time() + timeout
@@ -231,6 +350,62 @@ class ServerTest(unittest.TestCase):
         story = dict(SAMPLE, sid=sid, title=kw.pop("title", f"Test {sid}"),
                      chapters=[{"title": f"K{i}", "html": f"<p>{t}</p>"} for i, t in enumerate(chapters)], **kw)
         return json.loads(self.req("POST", "/api/stories", story)[1])["id"]
+
+    def test_discover_api(self):
+        """Taste profile, filtering loaded lists, "not interested", saved searches with new hits."""
+        j = lambda *a: json.loads(self.req(*a)[1])  # noqa: E731
+        own = self._story("990001", ["x"])
+        got = j("GET", "/api/taste")
+        self.assertIn("M/M", got["choices"]["categories"])
+        self.assertEqual(got["taste"]["main_pairings"], 1)
+        saved = j("PUT", "/api/taste", {"categories": ["M/M", "nonsense"], "pairings": [{"pair": "Ginny Weasley/Harry Potter", "rule": "never"}]})
+        self.assertEqual(saved["taste"]["categories"], ["M/M"], "unknown categories dropped")
+        mk = lambda sid, **p: {"site": "ao3", "sid": sid, "title": f"W{sid}", "author": "A", "fandoms": ["Harry Potter"],  # noqa: E731
+                               "preview": {"rating": "Teen And Up Audiences", "categories": p.get("cat", ["F/M"]),
+                                           "relationships": p.get("rel", []), "summary": [], "words": 1000}}
+        items = [mk("990001"), mk("990002"), mk("990003", cat=["M/M"]), mk("990004", rel=["Ginny Weasley/Harry Potter"]), mk("990005")]
+        res = j("POST", "/api/discover/filter", {"items": items})
+        by = {r["key"]: r for r in res["items"]}
+        self.assertTrue(by["ao3:990001"]["have"])
+        self.assertEqual(by["ao3:990003"]["hidden"][0][0], "category")
+        self.assertEqual(by["ao3:990004"]["hidden"][0][0], "pairing")
+        self.assertEqual(res["counts"], {"total": 5, "shown": 2, "hidden": 2, "have": 1, "new": 0, "by_reason": {"category": 1, "pairing": 1}})
+        # not interested
+        self.assertEqual(self.req("POST", "/api/dismissed", {"site": "ao3", "sid": "990002", "title": "W990002"})[0], 200)
+        self.assertEqual(j("GET", "/api/dismissed")[0]["sid"], "990002")
+        res = j("POST", "/api/discover/filter", {"items": items})
+        self.assertEqual({r["key"]: r["hidden"] for r in res["items"]}["ao3:990002"], [["dismissed", ""]])
+        author = j("POST", "/api/discover/filter", {"items": items, "context": "author"})
+        self.assertEqual({r["key"]: r["hidden"] for r in author["items"]}["ao3:990002"], [], "author lists ignore 'not interested'")
+        self.assertEqual(self.req("DELETE", "/api/dismissed/ao3/990002")[0], 200)
+        # plan
+        plan = j("POST", "/api/discover/plan", {"specs": [{"site": "ao3", "include": ["Time Travel"]}]})
+        self.assertIn("excluded_tag_names%5D=M%2FM%2CGinny+Weasley%2FHarry+Potter", plan["requests"][0]["url"])
+        self.assertEqual(self.req("POST", "/api/discover/plan", {"specs": [{"site": "ao3"}]})[0], 400)
+        # saved search: first run is the baseline, later new hits count (and stay new after a background check)
+        s = j("POST", "/api/searches", {"name": "Zeitreise", "spec": {"site": "ao3", "include": ["Time Travel"]}, "notify": True})
+        self.assertEqual(j("GET", "/api/searches/due")[0]["id"], s["id"])
+        first = j("POST", "/api/discover/filter", {"items": items[1:2], "search_id": s["id"]})
+        self.assertEqual(first["counts"]["new"], 0, "baseline")
+        self.assertEqual(j("GET", "/api/searches/due"), [], "checked just now")
+        check = j("POST", "/api/discover/filter", {"items": items[1:2] + [mk("990006")], "search_id": s["id"], "context": "check"})
+        self.assertEqual(check["counts"]["new"], 1)
+        listed = j("GET", "/api/searches")[0]
+        self.assertEqual((listed["unseen"], listed["hits"]), (1, 2))
+        ui = j("POST", "/api/discover/filter", {"items": items[1:2] + [mk("990006")], "search_id": s["id"]})
+        self.assertEqual([r["key"] for r in ui["items"] if r["new"]], ["ao3:990006"], "still marked as new once in the page")
+        self.assertEqual(j("GET", "/api/searches")[0]["unseen"], 0, "seen now")
+        upd = j("PATCH", f"/api/searches/{s['id']}", {"spec": {"site": "ao3", "include": ["Fix-It"]}, "name": "Fix-It"})
+        self.assertEqual((upd["name"], upd["last_run"]), ("Fix-It", None), "new search → new baseline")
+        self.assertEqual(self.req("DELETE", f"/api/searches/{s['id']}")[0], 200)
+        self.assertEqual(self.req("PATCH", f"/api/searches/{s['id']}", {"name": "x"})[0], 404)
+        # FF.net fandom addresses
+        self.assertEqual(self.req("POST", "/api/discover/ffn-fandoms", {"name": "Harry Potter", "url": "https://evil.example/"})[0], 400)
+        j("POST", "/api/discover/ffn-fandoms", {"name": "Harry Potter", "url": "https://www.fanfiction.net/book/Harry-Potter/", "category_id": "224"})
+        hp = [f for f in j("GET", "/api/discover/ffn-fandoms") if f["name"] == "Harry Potter"][0]
+        self.assertEqual((hp["url"], hp["category_id"]), ("https://www.fanfiction.net/book/Harry-Potter/", "224"))
+        self.req("PUT", "/api/taste", {})
+        self.req("DELETE", f"/api/stories/{own}")
 
     def test_rating_note_shelves_bookmarks(self):
         """Own rating/note, shelves, bookmarks – incl. validation and cleanup on delete."""
