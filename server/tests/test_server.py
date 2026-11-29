@@ -1,6 +1,7 @@
 """End-to-end tests: start the server on a free port and talk to the API.
 Run:  python3 -m unittest discover -s tests
 """
+import contextlib
 import json
 import os
 import socket
@@ -17,7 +18,28 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 from core.sanitize import sanitize_html  # noqa: E402
-from core.db import Library  # noqa: E402
+from core.db import Library as _Library  # noqa: E402
+
+_open_libraries = []
+
+
+class Library(_Library):
+    """The real Library, remembered so ``temp_dir`` can close it (Windows can't delete open database files)."""
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        _open_libraries.append(self)
+
+
+@contextlib.contextmanager
+def temp_dir():
+    """Like ``tempfile.TemporaryDirectory()``, but closes the libraries opened inside it before deleting it."""
+    with tempfile.TemporaryDirectory() as d:
+        try:
+            yield d
+        finally:
+            for lib in [x for x in _open_libraries if os.path.abspath(x.path).startswith(os.path.abspath(d))]:
+                lib.close()
+                _open_libraries.remove(lib)
 
 
 def free_port():
@@ -557,8 +579,7 @@ class CrossSiteTest(unittest.TestCase):
                                   {"title": "Phantom", "author": "musterautor"}), "strong")
 
     def test_lookup_alias_merge(self):
-        from core.db import Library
-        with tempfile.TemporaryDirectory() as d:
+        with temp_dir() as d:
             lib = Library(f"{d}/lib.db")
             ch = lambda n: [{"title": f"C{i+1}", "html": f"<p>{i}</p>"} for i in range(n)]
             ffn = lib.upsert_story(dict(site="ffnet", sid="555", url="https://ffn/s/555", title="Phantom of Hogwarts",
@@ -599,8 +620,7 @@ class CrossSiteTest(unittest.TestCase):
 
 class SeriesTest(unittest.TestCase):
     def test_series(self):
-        from core.db import Library
-        with tempfile.TemporaryDirectory() as d:
+        with temp_dir() as d:
             lib = Library(f"{d}/lib.db")
             ch = lambda n: [{"title": f"C{i+1}", "html": "<p>x</p>"} for i in range(n)]
             info = {"id": "3084219", "name": "The Cadence Opus", "total": 3, "complete": False,
@@ -631,8 +651,7 @@ class SeriesTest(unittest.TestCase):
     def test_series_from_old_tags(self):
         """Stories from versions < 2.3: series right away from "Part N of NAME", later replaced by the real series."""
         import sqlite3
-        from core.db import Library
-        with tempfile.TemporaryDirectory() as d:
+        with temp_dir() as d:
             lib = Library(f"{d}/lib.db")
             ch = [{"title": "C", "html": "<p>x</p>"}]
             a = lib.upsert_story(dict(site="ao3", sid="14949759", title="A Step to the Right", chapters=ch,
@@ -667,7 +686,7 @@ class SeriesTest(unittest.TestCase):
 
     def test_supervised_child_stops_with_supervisor(self):
         """If the supervisor is killed hard, its child must not keep running (and keep the port)."""
-        with tempfile.TemporaryDirectory() as d:
+        with temp_dir() as d:
             port = free_port()
             proc = subprocess.Popen([sys.executable, str(ROOT / "fanshelf.py"), "--port", str(port), "--data-dir", f"{d}/data",
                                      "--quiet", "--auto-reload"], env={**os.environ, "FANSHELF_SUPERVISOR": "1"},
@@ -686,7 +705,7 @@ class SeriesTest(unittest.TestCase):
 
     def test_output_without_console(self):
         """pythonw.exe: no stdout/stderr → logs go to fanshelf.log; unprintable characters never crash."""
-        with tempfile.TemporaryDirectory() as d:
+        with temp_dir() as d:
             code = ("import sys; sys.stdout = None; sys.stderr = None\n"
                     f"sys.path.insert(0, {str(ROOT)!r}); import fanshelf; from pathlib import Path\n"
                     f"fanshelf.setup_output(Path({d!r}))\n"
@@ -713,7 +732,7 @@ class SeriesTest(unittest.TestCase):
 
     def _auto_reload(self, env):
         import shutil
-        with tempfile.TemporaryDirectory() as d:
+        with temp_dir() as d:
             app = Path(d) / "app"
             shutil.copytree(ROOT, app, ignore=shutil.ignore_patterns("__pycache__", "tests"))
             port = free_port()
@@ -744,8 +763,7 @@ class SeriesTest(unittest.TestCase):
                 wait_port_closed(port)   # Windows: the supervised child follows a moment later
 
     def test_backfill_queue(self):
-        from core.db import Library
-        with tempfile.TemporaryDirectory() as d:
+        with temp_dir() as d:
             lib = Library(f"{d}/lib.db")
             old = lib.upsert_story(dict(site="ao3", sid="1", title="Alt", status="complete",
                                         chapters=[{"title": "C", "html": "<p>x</p>"}]))["id"]   # without series field (v2.2)
@@ -783,8 +801,7 @@ class FandomTest(unittest.TestCase):
 
     def test_save_and_migrate(self):
         import sqlite3
-        from core.db import Library
-        with tempfile.TemporaryDirectory() as d:
+        with temp_dir() as d:
             # existing data like yours: AO3 variant + FF.net name
             con = sqlite3.connect(f"{d}/lib.db"); con.close()
             lib = Library(f"{d}/lib.db")
@@ -806,7 +823,8 @@ class FandomTest(unittest.TestCase):
             self.assertEqual(sb["fandoms"], ["Harry Potter", "Percy Jackson and the Olympians"])
             bak = Path(f"{d}/lib.db.before-fandom-cleanup.bak")
             self.assertTrue(bak.exists(), "safety copy before the cleanup")
-            old = sqlite3.connect(bak).execute("SELECT fandoms FROM stories WHERE id=?", (b,)).fetchone()[0]
+            with contextlib.closing(sqlite3.connect(bak)) as con:
+                old = con.execute("SELECT fandoms FROM stories WHERE id=?", (b,)).fetchone()[0]
             self.assertIn("J. K. Rowling", old)
             self.assertEqual(len(sb["tags"]["fandom_tags"]), 2)
             all_f = sorted({f for s in lib.list_stories() for f in s["fandoms"]})
@@ -821,7 +839,7 @@ class FandomTest(unittest.TestCase):
 
 class QueueLogicTest(unittest.TestCase):
     def test_intervals(self):
-        from core.db import Library, DEFAULT_SETTINGS
+        from core.db import DEFAULT_SETTINGS
         cfg = dict(DEFAULT_SETTINGS)
         now = 1_800_000_000
         iv = Library.check_interval
@@ -832,8 +850,7 @@ class QueueLogicTest(unittest.TestCase):
 
     def test_queue_and_migration(self):
         import sqlite3
-        from core.db import Library
-        with tempfile.TemporaryDirectory() as d:
+        with temp_dir() as d:
             # old 1.0 database without the new columns
             con = sqlite3.connect(f"{d}/lib.db")
             con.execute("CREATE TABLE stories (id INTEGER PRIMARY KEY, site TEXT, sid TEXT, url TEXT, title TEXT, "
@@ -893,7 +910,7 @@ class LibraryUnitTest(unittest.TestCase):
     def test_settings_cache_and_backup(self):
         import threading
         from core import backup
-        with tempfile.TemporaryDirectory() as d:
+        with temp_dir() as d:
             lib = Library(f"{d}/lib.db")
             first = lib.get_settings()
             first["language"] = "xx"                      # a copy – the cache must not change

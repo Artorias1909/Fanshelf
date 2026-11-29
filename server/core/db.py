@@ -74,6 +74,11 @@ class Library(MaintenanceMixin, SeriesMixin, CrawlMixin, StatsMixin, UserMixin, 
         self._load_fandom_spellings()
         self._canonical_fandoms()
 
+    def close(self):
+        """Close the database connection (the server never does; tests do, so Windows can delete the files)."""
+        with self.lock:
+            self.conn.close()
+
     # ================================================================== settings
     def get_settings(self):
         """All settings (defaults overridden by stored values). Cached – settings are read on almost
