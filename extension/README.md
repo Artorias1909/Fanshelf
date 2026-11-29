@@ -150,7 +150,8 @@ Button, popup and notifications follow the language set in Fanshelf's settings (
 
 ```bash
 npm install
-FANSHELF_SERVER=../../workspace_python/Fanshelf npm test   # parsers, crawler, Cloudflare, end-to-end
+npm test        # parsers, crawler, Cloudflare, end-to-end; finds the server in ../server or
+                # ../../workspace_python/Fanshelf, else set FANSHELF_SERVER (and FANSHELF_PYTHON if needed)
 npm run lint
 npm run dev     # starts a test Firefox with the extension
 ```

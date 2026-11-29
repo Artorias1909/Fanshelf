@@ -1,7 +1,23 @@
 # Changelog
 
 Server (`workspace_python/Fanshelf`) and extension (`workspace_firefox_addons/Fanshelf`) have their own version
-numbers; where possible they are kept in step (server 4.4.0, extension 4.3.0).
+numbers; where possible they are kept in step (server 4.5.0, extension 4.3.0).
+
+## 4.5.0 – Windows
+
+- **Runs on Windows 10/11.** `windows\install.bat` puts Fanshelf into the Startup folder (no admin rights,
+  started with `pythonw.exe`, so no console window), starts it, checks the version and opens the library;
+  `windows\uninstall.bat` removes the autostart. The library is kept in `%LOCALAPPDATA%\Fanshelf`.
+- **Auto-reload on Windows:** a small supervisor process watches the code and restarts the server in a child
+  process (Windows has no `exec`). If the supervisor is closed or killed, the child stops by itself, so no
+  orphaned server keeps the port.
+- **No console needed:** without stdout/stderr (pythonw) the log goes to `fanshelf.log` in the data folder
+  (rotated at 2 MB). Characters a console can't show are escaped instead of breaking the request.
+- The port is claimed exclusively on Windows (no second Fanshelf can silently share it).
+- HTTPS for the home network finds the `openssl` that comes with Git for Windows; clearer message if missing.
+- Tests run on Linux, Windows and macOS (GitHub Actions), including a real run of `install.ps1`. The
+  extension's `npm test` no longer needs a Unix shell (`tests/run_all.js`; `FANSHELF_PYTHON` picks the Python
+  command).
 
 ## 4.4.0 – Designs
 

@@ -6,7 +6,7 @@ const path = require("path");
 const { spawn, execFileSync } = require("child_process");
 const { JSDOM } = require("jsdom");
 
-const SERVER_DIR = process.env.FANSHELF_SERVER || path.resolve(__dirname, "../../../workspace_python/Fanshelf");
+const { SERVER_DIR, PYTHON } = require("./env");
 const WEB = path.join(SERVER_DIR, "web");
 const EXT = path.resolve(__dirname, "..");
 const read = f => fs.readFileSync(path.join(EXT, f), "utf8");
@@ -22,7 +22,7 @@ function fastTimers(w) {
 
 async function startServer(seedPython) {
   const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "fanshelf-e2e-"));
-  execFileSync("python3", ["-c", `
+  execFileSync(PYTHON, ["-c", `
 import sys; sys.path.insert(0, ${JSON.stringify(SERVER_DIR)})
 from core.db import Library
 lib = Library(${JSON.stringify(dataDir + "/library.db")})
@@ -31,7 +31,7 @@ ${seedPython}
 `]);
   const port = 7000 + Math.floor(Math.random() * 900);
   const base = `http://127.0.0.1:${port}`;
-  const proc = spawn("python3", [path.join(SERVER_DIR, "fanshelf.py"), "--port", String(port), "--data-dir", dataDir, "--quiet"],
+  const proc = spawn(PYTHON, [path.join(SERVER_DIR, "fanshelf.py"), "--port", String(port), "--data-dir", dataDir, "--quiet"],
     { stdio: ["ignore", "ignore", "inherit"] });
   for (let i = 0; i < 60; i++) { try { await fetch(base + "/api/health"); break; } catch { await sleep(100); } }
   const token = JSON.parse(fs.readFileSync(path.join(dataDir, "config.json"), "utf8")).token;

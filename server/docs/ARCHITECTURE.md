@@ -281,6 +281,21 @@ With `--auto-reload` (that's how the systemd service starts), a thread checks th
 `fanshelf.py` and `core/*.py` every 3 seconds. If something changed, it releases the port and restarts the
 process via `os.execv`. Web files don't need this; they are read fresh on every request.
 
+**Windows** has no real `exec`, so there `--auto-reload` turns the process into a small **supervisor**
+(`run_supervisor`): it opens no database and no port, starts the actual server as a child with `--supervised`
+and a stdin pipe, watches the code and restarts the child on changes (or 3 s after a crash). The child reads
+its stdin in a thread (`exit_with_supervisor`); when the supervisor goes away – closed, killed – the pipe
+breaks and the child exits, so no orphaned server keeps the port. `FANSHELF_SUPERVISOR=1` enables the same
+mode on Linux/macOS, which is how the tests cover it everywhere.
+
+**Platform details:** `Server` (subclass of `ThreadingHTTPServer`, used for both ports) claims the port with
+`SO_EXCLUSIVEADDRUSE` on Windows instead of `SO_REUSEADDR`, which there would let a second process share the
+port. `setup_output` sends logs to `<data>/fanshelf.log` when there is no console (`pythonw.exe`) and makes
+stdout/stderr escape characters the console can't encode. The data folder is `%LOCALAPPDATA%\Fanshelf` on
+Windows (`default_data_dir`); `security.find_openssl` also looks for the openssl of Git for Windows.
+Autostart on Windows: `windows/install.ps1` (shortcut in the Startup folder → `pythonw.exe fanshelf.py --quiet
+--auto-reload`), `install.bat` wraps it with `-ExecutionPolicy Bypass` for double-clicking.
+
 ## HTTP API
 
 All responses are JSON (except pages, static files and EPUB). Errors: `{"error": "…"}`.
@@ -591,7 +606,7 @@ Summary – in detail with attackers and residual risks in `SECURITY.md`.
 ```bash
 # Server (Python)
 cd workspace_python/Fanshelf
-python3 -m unittest discover -s tests
+python3 -m unittest discover -s tests          # Windows: py -m unittest discover -s tests
 
 # Extension + interface (Node, needs jsdom: npm install)
 cd workspace_firefox_addons/Fanshelf

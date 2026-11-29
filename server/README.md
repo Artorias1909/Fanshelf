@@ -34,6 +34,16 @@ The extension lives in `workspace_firefox_addons/Fanshelf`.
 
 Detailed instructions, including the extension and troubleshooting: [User Guide](docs/USER_GUIDE.md).
 
+
+## Installation (Windows 10/11)
+
+1. Install Python 3.9+ ([python.org](https://www.python.org/downloads/), tick “Add python.exe to PATH”, or
+   `winget install Python.Python.3.12`).
+2. Double-click **`windows\install.bat`**: it adds Fanshelf to your Startup folder (no admin rights, no console
+   window), starts it and opens the library. `windows\uninstall.bat` removes the autostart again.
+3. Without autostart: `py fanshelf.py --open`.
+4. Data: `%LOCALAPPDATA%\Fanshelf`; log without a console: `%LOCALAPPDATA%\Fanshelf\fanshelf.log`.
+
 ## Features
 
 - **Button on the story page:** shows whether the story is already saved and whether there are new chapters
@@ -66,7 +76,7 @@ Detailed instructions, including the extension and troubleshooting: [User Guide]
 - **Reading progress on every device:** built-in KOReader sync server – KOReader, Readest, Koodo Reader and
   Everbound (Android, iOS, e-readers) sync their position, even after reading offline. The reader in the
   phone browser saves progress too; the position you read last wins.
-- **Backups:** daily and automatic to `~/.local/share/fanshelf/backups/` (the last 7), plus **Back up now**.
+- **Backups:** daily and automatic to `~/.local/share/fanshelf/backups/` (Windows: `%LOCALAPPDATA%\Fanshelf\backups`; the last 7), plus **Back up now**.
   Stories deleted online are marked and stay with you.
 - **Statistics** (`/stats`, icon at the top of the library): size, reading time and how much you've read,
   disk space, your favorites (pairing, author, fandom, genre, character – weighted by what you read, rate and
@@ -86,7 +96,7 @@ Detailed instructions, including the extension and troubleshooting: [User Guide]
 
 ## Data & security
 
-- Everything lives in `~/.local/share/fanshelf/`: `library.db`, `config.json` (tokens) and `backups/`
+- Everything lives in `~/.local/share/fanshelf/` (Windows: `%LOCALAPPDATA%\Fanshelf`): `library.db`, `config.json` (tokens) and `backups/`
   (daily backups). Restore: stop the service (`systemctl --user stop fanshelf`), copy the backup you want to
   `library.db`, start the service.
 - The server listens on `127.0.0.1` only. The optional home-network access is a separate server on port

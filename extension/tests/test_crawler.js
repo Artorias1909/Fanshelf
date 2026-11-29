@@ -8,8 +8,7 @@ const assert = require("assert");
 const { spawn, execFileSync } = require("child_process");
 const { JSDOM } = require("jsdom");
 
-const SERVER_DIR = process.env.FANSHELF_SERVER ||
-  path.resolve(__dirname, "../../../workspace_python/Fanshelf");
+const { SERVER_DIR, PYTHON } = require("./env");
 const EXT = path.resolve(__dirname, "..");
 const PORT = 7000 + Math.floor(Math.random() * 900);
 const BASE = `http://127.0.0.1:${PORT}`;
@@ -57,7 +56,7 @@ function fakeSite(url) {
 
 // ---------- server with a prepared database ----------
 const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "fanshelf-test-"));
-execFileSync("python3", ["-c", `
+execFileSync(PYTHON, ["-c", `
 import sys, sqlite3; sys.path.insert(0, ${JSON.stringify(SERVER_DIR)})
 from core.db import Library
 lib = Library(${JSON.stringify(dataDir + "/library.db")})
@@ -69,7 +68,7 @@ add("ffnet", "201", 1); add("ffnet", "202", 1)
 add("ao3", "104", 4, status="complete")   # complete, fresh → not due
 lib.conn.execute("UPDATE stories SET last_checked = 0 WHERE sid != '104'"); lib.conn.commit()
 `]);
-const server = spawn("python3", [path.join(SERVER_DIR, "fanshelf.py"), "--port", String(PORT), "--data-dir", dataDir, "--quiet"],
+const server = spawn(PYTHON, [path.join(SERVER_DIR, "fanshelf.py"), "--port", String(PORT), "--data-dir", dataDir, "--quiet"],
   { stdio: ["ignore", "ignore", "inherit"] });
 const token = () => JSON.parse(fs.readFileSync(path.join(dataDir, "config.json"), "utf8")).token;
 const api = async (method, p, body) => (await fetch(BASE + p, { method, headers: { "X-Fanshelf-Token": token(), "Content-Type": "application/json" },

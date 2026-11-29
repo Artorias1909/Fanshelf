@@ -43,16 +43,18 @@ Fanshelf is your personal, offline fanfiction library for **Archive of Our Own (
   downloading. Because Firefox fetches the pages, your AO3 login and FF.net's Cloudflare check work just as
   they do when you browse.
 
-Nothing is sent to any cloud service. Your library lives in `~/.local/share/fanshelf/`.
+Nothing is sent to any cloud service. Your library lives in `~/.local/share/fanshelf/` (Windows:
+`%LOCALAPPDATA%\Fanshelf`).
 
 ## 2. Requirements
 
-- Linux with systemd (developed on CachyOS/Arch). Other systems work by starting the server by hand, see
-  [3.3](#33-without-the-service).
-- Python 3.9 or newer (`python3 --version`). No extra packages are needed.
+- **Linux** with systemd (developed on CachyOS/Arch) or **Windows 10/11** (see [3.4](#34-windows)). macOS works by
+  starting the server by hand, see [3.3](#33-without-the-service).
+- Python 3.9 or newer (`python3 --version`, on Windows `py --version`). No extra packages are needed.
 - Firefox (regular release, Developer Edition or Nightly).
 - For permanent installation of the extension: Node.js/npm and a free addons.mozilla.org (AMO) account.
-- Optional: `openssl` (only for HTTPS on the home network).
+- Optional: `openssl` (only for HTTPS on the home network; on Windows the one from Git for Windows is found
+  automatically).
 
 ## 3. Installing the server
 
@@ -68,7 +70,7 @@ Nothing is sent to any cloud service. Your library lives in `~/.local/share/fans
    - creates the systemd user service `fanshelf` that runs **directly from this folder** and starts when you
      log in,
    - checks at the end that the right version answers. You should see
-     `✓ Fanshelf 4.4.0 is running:  http://127.0.0.1:7341/`.
+     `✓ Fanshelf 4.5.0 is running:  http://127.0.0.1:7341/`.
 3. Open `http://127.0.0.1:7341/` in Firefox. You see an empty library with three getting-started steps.
 
 The service restarts itself when files in the folder change (auto-reload). You only need to run
@@ -98,6 +100,32 @@ python3 fanshelf.py --open --auto-reload
 
 Options: `--port N` (or `FANSHELF_PORT`), `--data-dir PATH` (or `FANSHELF_DATA`), `--open` (open the library
 in the browser), `--quiet` (no request logs), `--auto-reload`.
+
+### 3.4 Windows
+
+1. Install **Python 3.9 or newer** from [python.org](https://www.python.org/downloads/) – tick
+   **“Add python.exe to PATH”** – or in a terminal: `winget install Python.Python.3.12`.
+2. Get Fanshelf: `git clone https://github.com/Artorias1909/Fanshelf.git` (or download the ZIP from GitHub and
+   unpack it somewhere permanent, e.g. `C:\Users\<you>\Fanshelf`).
+3. Double-click **`server\windows\install.bat`**. It
+   - finds Python, stops an old Fanshelf,
+   - puts a shortcut **Fanshelf** into your Startup folder (`shell:startup`), so it starts when you sign in –
+     without a console window and without admin rights,
+   - starts it right away, checks the version and opens the library in your browser.
+4. Install the Firefox extension as in [4](#4-installing-the-firefox-extension).
+
+| | Windows |
+|---|---|
+| Different port | `powershell -ExecutionPolicy Bypass -File server\windows\install.ps1 -Port 8000` |
+| No auto-reload | `… install.ps1 -NoAutoReload` |
+| Remove the autostart | double-click `server\windows\uninstall.bat` (your library stays) |
+| Start by hand (with console) | `py fanshelf.py --open` in the `server` folder |
+| Log output | `%LOCALAPPDATA%\Fanshelf\fanshelf.log` (when started without a console) |
+| Data | `%LOCALAPPDATA%\Fanshelf` – `library.db`, `config.json`, `backups\` |
+
+Auto-reload works on Windows too: after `git pull` Fanshelf restarts by itself within a few seconds.
+The first time the home network access is switched on, Windows asks whether Python may accept connections –
+allow it for **private networks** only.
 
 ## 4. Installing the Firefox extension
 
@@ -161,7 +189,7 @@ silently: a notification **Fanshelf: confirm new connection** appears. Open the 
    | **Update (+3 ch.)** | Saved, but there are 3 new chapters online |
    | **Already saved (FanFiction.net)** | Saved from the other site and recognized as the same story |
    | **Update from AO3 (+N ch.)** | The version on this site is longer than the saved one |
-   | **Fanshelf server outdated** | The server is older than the extension – run `./install.sh` |
+   | **Fanshelf server outdated** | The server is older than the extension – run `./install.sh` (Windows: `install.bat`) |
 
 3. Click it. The button shows **Queued · position N**, then the progress (**Chapter 4 of 20**, percent,
    **about 1 min left**), and finally **Done!**.
@@ -470,6 +498,13 @@ sudo firewall-cmd --zone=home --add-port=7342/tcp --permanent && sudo firewall-c
 
 Adjust `192.168.0.0/16` to your network if needed.
 
+On **Windows** the firewall asks the first time the access is switched on – choose **Private networks** only.
+If you clicked it away, add the rule in an administrator PowerShell:
+
+```powershell
+New-NetFirewallRule -DisplayName "Fanshelf (home network)" -Direction Inbound -Protocol TCP -LocalPort 7342 -Profile Private -Action Allow
+```
+
 ### 16.3 Add the catalog to your e-reader
 
 - **KOReader:** Search (magnifier) → **OPDS catalog** → **+** → enter the OPDS address from the settings,
@@ -481,6 +516,9 @@ The catalog offers lists (new, unread, reading, favorites, all), your shelves, f
 entry downloads as EPUB.
 
 ### 16.4 HTTPS
+
+The certificate is made with `openssl`. On Windows Fanshelf uses the copy that comes with
+[Git for Windows](https://git-scm.com/download/win); without it, switching on HTTPS shows “openssl not found”.
 
 With HTTPS on, the browser warns about the certificate the first time. Compare the fingerprint shown under
 **Certificate (SHA-256)** in the settings and accept it. Some e-reader apps refuse self-signed certificates –
@@ -541,7 +579,8 @@ settings).
 
 ## 17. Backups and restoring
 
-**Automatic:** every day a copy `library-YYYY-MM-DD.db` is written to `~/.local/share/fanshelf/backups/`.
+**Automatic:** every day a copy `library-YYYY-MM-DD.db` is written to `~/.local/share/fanshelf/backups/`
+(Windows: `%LOCALAPPDATA%\Fanshelf\backups\`).
 The last 7 are kept.
 
 **Settings** → **Backup**:
@@ -561,7 +600,8 @@ rm -f library.db-wal library.db-shm             # remove leftovers of the old da
 systemctl --user start fanshelf
 ```
 
-**Moving to a new computer:** copy the whole folder `~/.local/share/fanshelf/` (with the service stopped).
+**Moving to a new computer:** copy the whole folder `~/.local/share/fanshelf/` (Windows:
+`%LOCALAPPDATA%\Fanshelf`) with Fanshelf stopped. It works across systems, e.g. from Linux to Windows.
 Then open the library once so the extension connects – confirm the new connection in the popup if asked.
 
 ## 18. Language
@@ -594,7 +634,7 @@ If it keeps failing: open FF.net in a normal tab, pass the check by hand, then c
   itself within a few seconds. Run `./install.sh` again only if the release notes say so.
 - **Extension:** temporary installation → **Reload** in `about:debugging`. Signed installation → raise the
   version in `manifest.json`, run `npm run sign` again and install the new `.xpi`.
-- If the button says **Fanshelf server outdated**, the server is older than the extension: run `./install.sh`
+- If the button says **Fanshelf server outdated**, the server is older than the extension: run `./install.sh` (Windows: `install.bat`)
   in the server folder, then click the button to check again.
 
 See `CHANGELOG.md` for what changed in each version.
@@ -603,7 +643,7 @@ See `CHANGELOG.md` for what changed in each version.
 
 | Problem | Solution |
 |---|---|
-| The library doesn't open | `systemctl --user status fanshelf`. If it isn't running: `journalctl --user -u fanshelf -e` for the reason. If it fails because of hardening: `FANSHELF_HARDEN=0 ./install.sh`. |
+| The library doesn't open | `systemctl --user status fanshelf`. If it isn't running: `journalctl --user -u fanshelf -e` for the reason. If it fails because of hardening: `FANSHELF_HARDEN=0 ./install.sh`. **Windows:** run `install.bat` again – it says whether Fanshelf answers; the reason is in `%LOCALAPPDATA%\Fanshelf\fanshelf.log`, or start `py fanshelf.py` in the `server` folder to see it directly. |
 | No button on AO3/FF.net | The button only appears while the server is running and the extension is connected. Open the library once, check the popup. On FF.net use `www.fanfiction.net` – `m.fanfiction.net` isn't supported. |
 | **Extension not connected** in the library | Reload the library page. Check that the extension is installed and enabled. If the popup asks to confirm a new connection, choose **Connect**. |
 | **Fanshelf server outdated** | Run `./install.sh` in the server folder (it stops old processes, e.g. a leftover manual start). |
@@ -616,13 +656,13 @@ See `CHANGELOG.md` for what changed in each version.
 | KOReader: *Unauthorized* / login fails | Use **Login**, not **Register**. User and password exactly as shown in the settings; **Sync reading progress** must be ticked. |
 | Reading position doesn't sync | Was the book downloaded from Fanshelf's OPDS catalog? Only those are recognized. Is the device on your Wi-Fi (or VPN)? With HTTPS on, some apps refuse the self-signed certificate – try without HTTPS. |
 | Full-text search finds nothing yet | The index is still being built after the first start – wait a few minutes. |
-| Port 7341 is taken by something else | `FANSHELF_PORT=7351 ./install.sh`, open the library at the new address and confirm the new connection in the extension popup. |
+| Port 7341 is taken by something else | `FANSHELF_PORT=7351 ./install.sh` (Windows: `install.ps1 -Port 7351`), open the library at the new address and confirm the new connection in the extension popup. |
 | A story was deleted online | Nothing to do – your copy stays and is marked **deleted online**. |
 | Something broke after an update | Restore yesterday's backup (section 17) and report the problem with server and extension version. |
 
 Where to find logs:
 
-- Server: `journalctl --user -u fanshelf -e`
+- Server: `journalctl --user -u fanshelf -e` (Windows: `%LOCALAPPDATA%\Fanshelf\fanshelf.log`)
 - Extension: `about:debugging` → Fanshelf → **Inspect** → Console
 
 ## 22. Keyboard shortcuts and handy addresses
@@ -642,7 +682,7 @@ Where to find logs:
 | `http://127.0.0.1:7341/discover` | Discover |
 | `http://127.0.0.1:7341/opds` | OPDS catalog |
 
-**Your data:** `~/.local/share/fanshelf/` – `library.db` (library), `config.json` (connection tokens – keep
+**Your data:** `~/.local/share/fanshelf/` (Windows: `%LOCALAPPDATA%\Fanshelf`) – `library.db` (library), `config.json` (connection tokens – keep
 private), `backups/`, `tls/` (only with HTTPS).
 
 More background: [Security](SECURITY.md) · [Architecture](ARCHITECTURE.md) · [Changelog](../CHANGELOG.md)

@@ -59,6 +59,18 @@ class SanitizerTest(unittest.TestCase):
         self.assertIn('class="fs-notes"', out); self.assertNotIn("evil", out); self.assertNotIn("foo", out)
 
 
+def wait_port_closed(port, timeout=15):
+    """Wait until nothing answers on ``port`` any more (so the data folder can be deleted, also on Windows)."""
+    end = time.time() + timeout
+    while time.time() < end:
+        try:
+            with socket.create_connection(("127.0.0.1", port), timeout=0.5):
+                pass
+        except OSError:
+            return
+        time.sleep(0.2)
+
+
 class ServerTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -327,6 +339,7 @@ class ServerTest(unittest.TestCase):
             urllib.request.urlopen(f"http://127.0.0.1:{port}/opds", timeout=2)
         self.req("DELETE", f"/api/stories/{sid}")
 
+    @unittest.skipIf(os.name == "nt", "Windows has no Unix file modes")
     def test_file_permissions(self):
         """Data folder for the own user only: folders 700, database/config/backups 600."""
         import stat
@@ -436,7 +449,8 @@ class ServerTest(unittest.TestCase):
     def test_lan_https(self):
         """Home network with HTTPS: self-signed certificate, fingerprint in /api/lan, Basic Auth over TLS."""
         import base64, shutil, ssl
-        if not shutil.which("openssl"):
+        from core import security
+        if not security.find_openssl():
             self.skipTest("openssl missing")
         port = free_port()
         self.req("PATCH", "/api/settings", {"lan_enabled": True, "lan_port": port, "lan_https": True})
@@ -454,7 +468,8 @@ class ServerTest(unittest.TestCase):
             urllib.request.urlopen(f"http://127.0.0.1:{port}/opds", timeout=3).read()
         key = Path(self.tmp.name) / "tls" / "key.pem"
         import stat
-        self.assertEqual(stat.S_IMODE(os.stat(key).st_mode), 0o600)
+        if os.name != "nt":
+            self.assertEqual(stat.S_IMODE(os.stat(key).st_mode), 0o600)
         self.req("PATCH", "/api/settings", {"lan_enabled": False, "lan_https": False})
 
     def test_security(self):
@@ -644,13 +659,67 @@ class SeriesTest(unittest.TestCase):
             self.assertEqual([x["id"] for x in lib2.list_series()], ["1313258"])
 
     def test_auto_reload(self):
+        self._auto_reload({})
+
+    def test_auto_reload_supervisor(self):
+        """The Windows way (supervisor + child), tested on every system."""
+        self._auto_reload({"FANSHELF_SUPERVISOR": "1"})
+
+    def test_supervised_child_stops_with_supervisor(self):
+        """If the supervisor is killed hard, its child must not keep running (and keep the port)."""
+        with tempfile.TemporaryDirectory() as d:
+            port = free_port()
+            proc = subprocess.Popen([sys.executable, str(ROOT / "fanshelf.py"), "--port", str(port), "--data-dir", f"{d}/data",
+                                     "--quiet", "--auto-reload"], env={**os.environ, "FANSHELF_SUPERVISOR": "1"},
+                                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            for _ in range(60):
+                try:
+                    urllib.request.urlopen(f"http://127.0.0.1:{port}/api/health", timeout=1); break
+                except OSError:
+                    time.sleep(0.25)
+            else:
+                proc.kill(); self.fail("server did not start")
+            proc.kill(); proc.wait()          # no chance to clean up
+            wait_port_closed(port, timeout=10)
+            with self.assertRaises(OSError):
+                urllib.request.urlopen(f"http://127.0.0.1:{port}/api/health", timeout=1)
+
+    def test_output_without_console(self):
+        """pythonw.exe: no stdout/stderr → logs go to fanshelf.log; unprintable characters never crash."""
+        with tempfile.TemporaryDirectory() as d:
+            code = ("import sys; sys.stdout = None; sys.stderr = None\n"
+                    f"sys.path.insert(0, {str(ROOT)!r}); import fanshelf; from pathlib import Path\n"
+                    f"fanshelf.setup_output(Path({d!r}))\n"
+                    "print('Fanshelf läuft ✓ 漢字'); sys.stderr.write('[fanshelf] saved: Ünïcödé\\n')")
+            subprocess.run([sys.executable, "-c", code], check=True, timeout=30)
+            log = (Path(d) / "fanshelf.log").read_text("utf-8")
+            self.assertIn("Fanshelf läuft ✓ 漢字", log)
+            self.assertIn("Ünïcödé", log)
+            # a console that can only do ASCII: escaped instead of an exception
+            code = (f"import sys; sys.path.insert(0, {str(ROOT)!r}); import fanshelf; from pathlib import Path\n"
+                    f"fanshelf.setup_output(Path({d!r})); print('漢字 ✓')")
+            out = subprocess.run([sys.executable, "-c", code], capture_output=True, timeout=30,
+                                 env={**os.environ, "PYTHONIOENCODING": "ascii"})
+            self.assertEqual(out.returncode, 0, out.stderr)
+            self.assertIn(b"\\u6f22", out.stdout)
+
+    def test_default_data_dir(self):
+        import fanshelf
+        if os.name == "nt":
+            self.assertEqual(fanshelf.default_data_dir().name, "Fanshelf")
+            self.assertIn("AppData", str(fanshelf.default_data_dir()))
+        else:
+            self.assertEqual(fanshelf.default_data_dir().name, "fanshelf")
+
+    def _auto_reload(self, env):
         import shutil
         with tempfile.TemporaryDirectory() as d:
             app = Path(d) / "app"
             shutil.copytree(ROOT, app, ignore=shutil.ignore_patterns("__pycache__", "tests"))
             port = free_port()
             proc = subprocess.Popen([sys.executable, str(app / "fanshelf.py"), "--port", str(port), "--data-dir", f"{d}/data",
-                                     "--quiet", "--auto-reload"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                                     "--quiet", "--auto-reload"], env={**os.environ, **env},
+                                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
             try:
                 def version():
                     for _ in range(60):
@@ -672,6 +741,7 @@ class SeriesTest(unittest.TestCase):
                 self.assertEqual(version(), "9.9.9")
             finally:
                 proc.terminate(); proc.wait()
+                wait_port_closed(port)   # Windows: the supervised child follows a moment later
 
     def test_backfill_queue(self):
         from core.db import Library

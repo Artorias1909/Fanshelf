@@ -4,7 +4,8 @@
   ``umask 077`` for the process, so new files (backups, WAL) are created private too.
 - ``is_private_client``: the home network server only answers devices from private networks (192.168.x,
   10.x, 172.16–31.x, fd00::/8 …) – not e.g. on café Wi-Fi through a public address.
-- ``ensure_certificate``: self-signed certificate (ECDSA P-256, 10 years) via ``openssl`` for HTTPS on the
+- ``ensure_certificate``: self-signed certificate (ECDSA P-256, 10 years) via ``openssl`` (on Windows also the
+  one bundled with Git for Windows, see ``find_openssl``) for HTTPS on the
   home network. The private key is stored with permissions 600 in the data folder (``tls/``). The SHA-256
   fingerprint is shown in the settings so it can be compared on the first connection.
 """
@@ -59,6 +60,25 @@ def certificate_fingerprint(cert_path):
     return ":".join(digest[i:i + 2] for i in range(0, len(digest), 2))
 
 
+OPENSSL_HINT = ("openssl not found – install Git for Windows (it brings openssl along) and start Fanshelf again"
+                if os.name == "nt" else
+                "openssl not found – please install it (e.g. pacman -S openssl or apt install openssl)")
+
+
+def find_openssl():
+    """Path of the ``openssl`` program, or ``None``. On Windows also the copy that comes with Git for Windows."""
+    exe = shutil.which("openssl")
+    if exe or os.name != "nt":
+        return exe
+    for base in filter(None, (os.environ.get("ProgramFiles"), os.environ.get("ProgramFiles(x86)"),
+                              os.environ.get("LOCALAPPDATA") and os.path.join(os.environ["LOCALAPPDATA"], "Programs"))):
+        for sub in (("Git", "usr", "bin"), ("Git", "mingw64", "bin")):
+            candidate = os.path.join(base, *sub, "openssl.exe")
+            if os.path.isfile(candidate):
+                return candidate
+    return None
+
+
 def ensure_certificate(data_dir, ips=()):
     """Certificate and key in ``<data_dir>/tls/`` – created with ``openssl`` the first time.
 
@@ -68,9 +88,9 @@ def ensure_certificate(data_dir, ips=()):
     tls = Path(data_dir) / "tls"
     cert, key = tls / "cert.pem", tls / "key.pem"
     if not (cert.exists() and key.exists()):
-        exe = shutil.which("openssl")
+        exe = find_openssl()
         if not exe:
-            raise RuntimeError("openssl not found – please install it (e.g. pacman -S openssl)")
+            raise RuntimeError(OPENSSL_HINT)
         tls.mkdir(parents=True, exist_ok=True)
         os.chmod(tls, 0o700)
         san = ",".join(["DNS:localhost", *(f"IP:{ip}" for ip in ips)])

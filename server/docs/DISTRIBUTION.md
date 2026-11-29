@@ -7,11 +7,11 @@ without help, these hurdles need to be cleared – sorted by effort and impact.
 
 | Hurdle | Why it's a problem |
 |---|---|
-| Server via `git clone` + `install.sh` | Needs a terminal, Linux with systemd only |
+| Server via `git clone` + `install.sh` | Needs a terminal; Linux (systemd) and, since 4.5, Windows (`windows\install.bat`) |
 | Extension self-signed as “unlisted” | Others have to accept a `.xpi` from you; no automatic updates |
-| Paths tailored to your folder layout | `package.json`/test harness expect `workspace_python/…` next to `workspace_firefox_addons/…` |
-| Data folder follows the Linux pattern | On Windows/macOS the data belongs in `%APPDATA%` or `~/Library/Application Support` |
-| Autostart only via systemd | Windows (Task Scheduler/Startup) and macOS (launchd) are missing |
+| Paths tailored to your folder layout | Solved in 4.5: the tests find `../server` (repository) or `workspace_python/…`, or use `FANSHELF_SERVER` |
+| Data folder follows the Linux pattern | Done for Windows in 4.5 (`%LOCALAPPDATA%\Fanshelf`); macOS would want `~/Library/Application Support` |
+| Autostart only via systemd | Windows done in 4.5 (Startup folder); macOS (launchd) is missing |
 | Firefox only | The extension uses Manifest V2 with a persistent background script – Chrome requires MV3 |
 
 ## Recommended path
