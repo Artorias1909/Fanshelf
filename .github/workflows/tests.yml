@@ -44,7 +44,7 @@ jobs:
       - name: Install
         working-directory: extension
         run: npm ci
-      - name: Tests (parsers, crawler, Cloudflare, end-to-end, authors)
+      - name: Tests (parsers with jsdom + linkedom, crawler, Cloudflare, end-to-end, Chrome build, authors)
         working-directory: extension
         env:
           FANSHELF_PYTHON: python
@@ -52,6 +52,17 @@ jobs:
       - name: Lint
         working-directory: extension
         run: npm run lint
+      - name: Chrome build (zip)
+        if: matrix.os == 'ubuntu-latest'
+        working-directory: extension
+        run: npm run pack:chrome
+      - name: Keep the Chrome build
+        if: matrix.os == 'ubuntu-latest'
+        uses: actions/upload-artifact@v7
+        with:
+          name: fanshelf-chrome
+          path: extension/dist/fanshelf-chrome-*.zip
+          if-no-files-found: error
 
   windows-install:
     name: Windows install.ps1 / uninstall.ps1

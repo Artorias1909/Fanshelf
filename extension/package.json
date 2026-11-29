@@ -1,17 +1,21 @@
 {
   "name": "fanshelf-extension",
-  "version": "4.4.0",
+  "version": "4.5.0",
   "private": true,
-  "description": "Firefox extension for Fanshelf: download button and crawler for AO3 and FanFiction.net",
+  "description": "Browser extension for Fanshelf (Firefox and Chrome): download button and crawler for AO3 and FanFiction.net",
   "scripts": {
     "test": "node tests/run_all.js",
-    "lint": "web-ext lint --ignore-files \"tests/**\" \"package*.json\" README.md",
-    "build": "web-ext build --overwrite-dest --ignore-files \"tests/**\" \"package*.json\" README.md",
-    "sign": "web-ext sign --channel=unlisted --ignore-files \"tests/**\" \"package*.json\" README.md",
-    "dev": "web-ext run --ignore-files \"tests/**\" \"package*.json\" README.md"
+    "lint": "web-ext lint --ignore-files \"tests/**\" \"package*.json\" README.md \"dist/**\" \"scripts/**\"",
+    "build": "web-ext build --overwrite-dest --ignore-files \"tests/**\" \"package*.json\" README.md \"dist/**\" \"scripts/**\"",
+    "sign": "web-ext sign --channel=unlisted --ignore-files \"tests/**\" \"package*.json\" README.md \"dist/**\" \"scripts/**\"",
+    "dev": "web-ext run --ignore-files \"tests/**\" \"package*.json\" README.md \"dist/**\" \"scripts/**\"",
+    "build:chrome": "node scripts/build-chrome.js",
+    "pack:chrome": "node scripts/build-chrome.js --zip"
   },
   "devDependencies": {
+    "esbuild": "^0.25.12",
     "jsdom": "^24.0.0",
+    "linkedom": "^0.18.15",
     "web-ext": "^8.0.0"
   }
 }

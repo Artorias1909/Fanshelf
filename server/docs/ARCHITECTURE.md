@@ -6,7 +6,7 @@ For installation and usage see the [User Guide](USER_GUIDE.md), `README.md` (ser
 ## Overview
 
 ```
-┌──────────────────── Firefox ────────────────────┐          ┌──────────── fanshelf.py ────────────┐
+┌────────────── Firefox / Chrome ─────────────────┐          ┌──────────── fanshelf.py ────────────┐
 │                                                  │          │  http://127.0.0.1:7341              │
 │  AO3 / FF.net tab          Library tab           │          │                                     │
 │  ┌──────────────┐          ┌──────────────────┐  │          │  HTTP router (ROUTES, @route)       │
@@ -18,7 +18,7 @@ For installation and usage see the [User Guide](USER_GUIDE.md), `README.md` (ser
 │         │                  │ pair.js          │  │          │                                     │
 │         ▼                  └────────┬─────────┘  │          │  SQLite: library.db (WAL)           │
 │  ┌──────────────────────────────────┴─────────┐  │          └─────────────────────────────────────┘
-│  │ background.js  (persistent)                │──┼── fetch + token ──►
+│  │ background.js  (page / service worker)     │──┼── fetch + token ──►
 │  │  ├ lib/queue.js    download queue          │  │
 │  │  ├ lib/crawler.js  check for new chapters  │  │
 │  │  ├ lib/cfrecover.js  Cloudflare restart    │  │
@@ -27,7 +27,7 @@ For installation and usage see the [User Guide](USER_GUIDE.md), `README.md` (ser
 └──────────────────────────────────────────────────┘
 ```
 
-**Core idea:** pages from AO3 and FanFiction.net are always loaded by Firefox, never by the server. Only then
+**Core idea:** pages from AO3 and FanFiction.net are always loaded by the browser, never by the server. Only then
 do cookies (AO3 login) and FF.net's Cloudflare clearance apply. The server stores, sanitizes, decides what
 the crawler should check, and serves the interface. It has no dependencies besides the Python standard
 library.
@@ -427,7 +427,8 @@ Missing bodies, bodies over `MAX_BODY` (200 MB) and bodies that aren't a JSON ob
 
 ### Components
 
-- **background.js** (persistent): the only place holding the server token. Runs the queue, the crawler and all
+- **background.js**: the only place holding the server token. In Firefox a persistent background page; in Chrome
+  a service worker (see *Firefox and Chrome* below). Runs the queue, the crawler and all
   page fetches, and distributes live state.
 - **content.js** + **button-ui.js** on AO3/FF.net: the button. On story pages it reads “Save / Update /
   Saved”, on author and series pages “All stories by … / Download whole series”. On other pages it only
@@ -435,6 +436,29 @@ Missing bodies, bodies over `MAX_BODY` (200 MB) and bodies that aren't a JSON ob
 - **pair.js** on `127.0.0.1`/`localhost`: recognizes the library (`<meta name="fs-app" content="fanshelf">`),
   hands server URL and token to the background script, and is the bridge to the app. A first connection is
   accepted automatically; a different server or token is held as `pendingPair` until confirmed in the popup.
+
+### Firefox and Chrome
+
+One codebase. Firefox loads the sources directly with `manifest.json` (Manifest V2, persistent background page,
+signed via AMO). `scripts/build-chrome.js` builds `dist/chrome` for Chrome/Edge/Brave/Vivaldi/Opera:
+
+- **Manifest V3, generated** from `manifest.json` (same version, scripts and matches): `action`,
+  `host_permissions`, PNG icons, `background.service_worker = background-sw.js`.
+- **`background-sw.js`** runs `importScripts("vendor/dom.js", <the background scripts from manifest.json>)` –
+  classic scripts in one global scope, exactly as on Firefox's background page.
+- **`vendor/dom.js`**: linkedom's `DOMParser`, bundled with esbuild into an IIFE that sets `globalThis.DOMParser`.
+  `lib/parsers.js` only needs `DOMParser.parseFromString` + `querySelector*`/`textContent`/attributes; the parser
+  tests run with both jsdom and linkedom. (Alternative considered: an offscreen document – rejected, because
+  every parse would become a message round trip.)
+- **`lib/compat.js`** (first script everywhere): `browser = chrome` if missing; `FanshelfMsg.listen/send/sendTab`
+  (below); `FanshelfEnv.isServiceWorker`.
+- **Service worker lifetime:** Chrome may stop the worker after ~30 s without events and start it again for the
+  next event. Therefore: all listeners are registered synchronously at the start; `configReady` (server, token,
+  language, crawler state from `storage.local`) is awaited by message, alarm and notification handlers; the
+  `crawl` alarm is only created when `alarms.get` finds none (re-creating would postpone it); the queue is
+  persisted and resumes in `queue.load()`; while the queue, the crawler or a Discover search is busy, a
+  `runtime.getPlatformInfo()` every 20 s keeps the worker alive. In-memory state that may be lost on a restart
+  is only convenience (the Cloudflare tab registry, throttling timers).
 
 ### Page fetching (`proxyFetch`)
 
@@ -506,7 +530,12 @@ the popup always runs.
 
 ### Messages to the background script
 
-`browser.runtime.sendMessage({type, …})` → Promise with the reply (`MESSAGES` in `background.js`).
+`FanshelfMsg.send({type, …})` → Promise with the reply (`MESSAGES` in `background.js`).
+
+All `runtime.onMessage` listeners are registered through `FanshelfMsg.listen(handler)`: the handler returns a
+value, a Promise or `undefined` (= not for me); the listener answers through `sendResponse` and returns `true` –
+the only form Chrome understands (returning a Promise works in Firefox only). A thrown error or rejected Promise
+becomes `{__fanshelfError: "message"}`, which `FanshelfMsg.send` / `sendTab` throw again on the sender's side.
 
 | type | Sender | Reply |
 |---|---|---|
@@ -661,13 +690,19 @@ python3 -m unittest discover -s tests          # Windows: py -m unittest discove
 
 # Extension + interface (Node, needs jsdom: npm install)
 cd workspace_firefox_addons/Fanshelf
-npm test        # parsers, crawler, Cloudflare, end-to-end (real server + background.js + tabs + library + reader), authors
+npm test        # parsers (jsdom + linkedom), crawler, Cloudflare, end-to-end (real server + background.js + tabs +
+                # library + reader), Chrome build (service worker without DOM), authors
 npm run lint    # web-ext lint
+npm run build:chrome   # dist/chrome
 ```
 
 The end-to-end tests (`tests/harness.js`) start a real Fanshelf server with a temporary data folder, load
 `background.js` and any number of “tabs” with `content.js` as well as the library pages in jsdom (scripts are
-taken from each page's HTML), and simulate AO3/FF.net with test pages. The harness finds the server folder via
+taken from each page's HTML), and simulate AO3/FF.net with test pages. Its message mock follows Chrome's rules
+(answers only through `sendResponse`), so code that would only work in Firefox fails there.
+`tests/test_chrome.js` builds `dist/chrome`, checks the generated manifest and runs `background-sw.js` in a
+`vm` context with only what a service worker has (no `document`/`window`/`Buffer`, `chrome.*` with Promises):
+pairing, error markers, a download parsed with linkedom and a Discover list against a real server. The harness finds the server folder via
 `FANSHELF_SERVER` or the path relative to the repo.
 
 ## Measuring performance

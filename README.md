@@ -12,7 +12,7 @@ Fanshelf has two parts that work together:
 | Part | What it is | Runs on |
 |---|---|---|
 | [`server/`](server/) | A small program that keeps your library (database, reader, EPUB export, statistics …) and shows it in your browser at `http://127.0.0.1:7341` | Windows 10/11, Linux, macOS – Python 3.9+, nothing else |
-| [`extension/`](extension/) | A Firefox extension: the **Save to Fanshelf** button on AO3/FF.net, the download queue and the crawler that looks for new chapters | Firefox 140 or newer |
+| [`extension/`](extension/) | A browser extension: the **Save to Fanshelf** button on AO3/FF.net, the download queue and the crawler that looks for new chapters | Firefox 140 or newer · Chrome 120 or newer (also Edge, Brave, Vivaldi, Opera) |
 
 ---
 
@@ -24,7 +24,7 @@ Fanshelf has two parts that work together:
 4. [Installation – Windows](#4-installation--windows)
 5. [Installation – Linux](#5-installation--linux)
 6. [Installation – macOS](#6-installation--macos)
-7. [Installing the Firefox extension (all systems)](#7-installing-the-firefox-extension-all-systems)
+7. [Installing the browser extension (Firefox or Chrome)](#7-installing-the-browser-extension-firefox-or-chrome)
 8. [First steps](#8-first-steps)
 9. [What exactly happens on your computer](#9-what-exactly-happens-on-your-computer)
 10. [Updating, moving and uninstalling](#10-updating-moving-and-uninstalling)
@@ -43,7 +43,7 @@ Fanshelf has two parts that work together:
   chapters. It also tells you whether you already have it and whether there are new chapters.
 - **Never miss an update.** A crawler checks your stories in the background and downloads new chapters
   automatically – optionally with a desktop notification.
-- **Works where other downloaders fail.** The pages are fetched *by your own Firefox*, with your cookies.
+- **Works where other downloaders fail.** The pages are fetched *by your own browser*, with your cookies.
   That gets through FanFiction.net's Cloudflare protection and gives access to AO3 works that are visible to
   logged-in users only.
 - **Read anywhere.** A distraction-free reader with themes, fonts and three designs; EPUB export; an OPDS
@@ -70,7 +70,7 @@ Fanshelf has two parts that work together:
   *42 found · 35 new · 2 with new chapters* and queues them. On an AO3 series page: **Download whole series**.
 - **Download queue with two lanes:** AO3 and FF.net download *in parallel* (each site strictly one story after
   another, so neither site gets more requests than normal). Live progress with percent and time left in every
-  tab; a collapsible queue with remove, retry, cancel and clear. The queue survives a Firefox restart.
+  tab; a collapsible queue with remove, retry, cancel and clear. The queue survives a browser restart.
 - **No duplicates:** the same story on AO3 and FF.net (crosspost) is recognized by title and author and
   linked instead of stored twice; the longer version wins.
 - **Cloudflare handling:** if FF.net shows a Cloudflare check, the extension solves it in a background tab and
@@ -80,13 +80,13 @@ Fanshelf has two parts that work together:
 
 ### Keeping stories up to date (crawler)
 
-- Checks your library for new chapters while Firefox is open. Default schedule: stories in progress
+- Checks your library for new chapters while your browser is open. Default schedule: stories in progress
   **hourly**, complete stories **weekly**, stories without an update for a year **at most daily** – all
   adjustable (every 15 minutes … daily; never / daily / weekly / monthly).
 - New chapters are downloaded right away (or only reported, if you prefer), with an optional desktop
   notification. **Check now** in the extension popup runs it immediately.
 - Status line in the library: *Checked 5 min ago · 40 stories · 2 with new chapters · 3 due*.
-- Missed checks (Firefox was closed) are caught up on the next start.
+- Missed checks (the browser was closed) are caught up on the next start.
 
 ### Library
 
@@ -170,7 +170,7 @@ Fanshelf has two parts that work together:
 |---|---|
 | Operating system | **Windows 10/11**, **Linux** (with systemd for the autostart; developed on CachyOS/Arch) or **macOS** (manual start) |
 | Python | **3.9 or newer** – standard library only, no `pip install` |
-| Browser | **Firefox 140 or newer** (release, Developer Edition or Nightly) for the extension. Reading the library works in any browser. |
+| Browser | For the extension: **Firefox 140 or newer** (release, Developer Edition or Nightly) **or Chrome 120 or newer** – also Chromium-based browsers like Edge, Brave, Vivaldi and Opera. Reading the library works in any browser. |
 | Disk space | The program is under 1 MB including fonts. Your library grows with what you save – an example library with ~470 stories (including the full-text index) is about 0.5 GB; every kept daily backup needs the same again |
 | Optional | `openssl` for HTTPS on the home network (on Windows the one from Git for Windows is found automatically) · Node.js/npm and a free addons.mozilla.org account to sign the extension for permanent installation |
 
@@ -190,8 +190,8 @@ No administrator or root rights are needed anywhere.
    - If Windows shows *“Windows protected your PC”* (SmartScreen, because the file came from the internet),
      click **More info → Run anyway**.
    - A console window shows what happens and ends with
-     `Fanshelf 4.6.0 is running: http://127.0.0.1:7341/`. Your browser opens the library.
-4. **Install the Firefox extension** → [section 7](#7-installing-the-firefox-extension-all-systems).
+     `Fanshelf 4.6.1 is running: http://127.0.0.1:7341/`. Your browser opens the library.
+4. **Install the browser extension** (Firefox or Chrome) → [section 7](#7-installing-the-browser-extension-firefox-or-chrome).
 
 **What `install.bat` does, in order** (it runs `install.ps1` with PowerShell and keeps the window open):
 
@@ -229,8 +229,8 @@ cd Fanshelf/server
 ./install.sh
 ```
 
-At the end you see `✓ Fanshelf 4.6.0 is running: http://127.0.0.1:7341/`. Open that address in Firefox and
-install the extension ([section 7](#7-installing-the-firefox-extension-all-systems)).
+At the end you see `✓ Fanshelf 4.6.1 is running: http://127.0.0.1:7341/`. Open that address in Firefox or Chrome and
+install the extension ([section 7](#7-installing-the-browser-extension-firefox-or-chrome)).
 
 Needed: `python3` (3.9+), `systemd` (user services) and `curl` (for the final check) – all common desktop
 distributions have them.
@@ -279,9 +279,14 @@ If `python3 --version` reports something older than 3.9, install Python from
 [python.org](https://www.python.org/downloads/macos/) or Homebrew. The library is stored in
 `~/.local/share/fanshelf/`. Keep the terminal open while you use Fanshelf.
 
-## 7. Installing the Firefox extension (all systems)
+## 7. Installing the browser extension (Firefox or Chrome)
 
-The extension is not on the Firefox add-on store. You can load it in one of three ways:
+The same extension runs in **Firefox** and in **Chrome** (and in Edge, Brave, Vivaldi, Opera). It is in neither
+browser's store. Use it in one browser – the one you read AO3/FF.net in, because it uses that browser's logins.
+
+### 7a. Firefox
+
+You can load it in one of three ways:
 
 | Way | Effort | Stays installed? |
 |---|---|---|
@@ -312,9 +317,34 @@ the crawler (`alarms`); show desktop notifications (`notifications`). It runs on
 and on Fanshelf's own pages (to connect). It reads no other websites and sends nothing anywhere except to your
 own Fanshelf.
 
+### 7b. Chrome, Edge, Brave, Vivaldi, Opera
+
+Chrome needs a small build step first (it makes the Chrome version from the same sources):
+
+1. Install [Node.js](https://nodejs.org) (LTS), then in the `extension` folder:
+   ```bash
+   npm install
+   npm run build:chrome
+   ```
+   This creates the folder `extension/dist/chrome`.
+2. Open **`chrome://extensions`** (Edge: `edge://extensions`, Brave: `brave://extensions`, Opera:
+   `opera://extensions`), switch on **Developer mode** (top right) and click **Load unpacked**.
+3. Choose the folder `extension/dist/chrome`. Pin the Fanshelf icon via the puzzle-piece menu if you like.
+
+It stays installed. After an update of Fanshelf, run `npm run build:chrome` again and click the ↻ reload
+button on the Fanshelf card in `chrome://extensions`. `npm run pack:chrome` additionally makes a zip of the build
+(for example for the Chrome Web Store, if you ever want to publish it).
+
+Chrome may show a note about extensions in developer mode on start – that is normal for extensions you load
+yourself. The permissions are the same as in Firefox (listed above).
+
+**Differences in Chrome** (you don't have to do anything about them): Chrome runs the background part as a
+*service worker* that it stops when idle and restarts on demand – Fanshelf keeps it awake while downloads,
+checks or searches run, and the crawler alarm wakes it up as usual. In Firefox it is an always-on background page.
+
 ## 8. First steps
 
-1. With Fanshelf running, open **`http://127.0.0.1:7341/`** in Firefox once. The extension connects by itself;
+1. With Fanshelf running, open **`http://127.0.0.1:7341/`** once in the browser with the extension. The extension connects by itself;
    a green dot and **Extension connected** appear below the toolbar.
 2. Open any story on AO3 or FF.net and click **📚 Save to Fanshelf** (bottom right).
 3. Back in the library, click the story to read it.
@@ -363,14 +393,14 @@ The first time home network access is switched on, Windows asks whether Python m
   `PATH`.
 - **No downloads of other software** and no `pip install` – the server uses Python's standard library only.
 - **No outgoing connections from the server.** It never contacts AO3, FF.net or anything else; all fetching
-  is done by your Firefox through the extension. No update checks, no telemetry, no analytics.
+  is done by your browser through the extension. No update checks, no telemetry, no analytics.
 - **Nothing reachable from the internet.** The library listens on `127.0.0.1` only; the optional home network
   access refuses public addresses.
 
 ### 9.4 While it runs
 
 - **Idle:** the server sleeps until a request arrives; once an hour it checks whether today's backup exists.
-- **When you save or update a story:** Firefox loads the chapter pages (just like reading them), the extension
+- **When you save or update a story:** your browser loads the chapter pages (just like reading them), the extension
   extracts the text and sends it to `127.0.0.1:7341`, the server cleans the HTML (no scripts) and stores it.
 - **Crawler:** every few minutes the extension asks the server which stories are due, checks them on
   AO3/FF.net (at most 40 per run, 4–8 s apart) and downloads new chapters.
@@ -384,7 +414,7 @@ The first time home network access is switched on, Windows asks whether Python m
 - `git pull` in the Fanshelf folder (or download the new ZIP and copy it over the old folder).
 - The running server picks it up within seconds (auto-reload). Run `install.sh` / `install.bat` again only if
   the changelog says so.
-- Extension: load or sign the new version as in [section 7](#7-installing-the-firefox-extension-all-systems).
+- Extension: load or sign the new version as in [section 7](#7-installing-the-browser-extension-firefox-or-chrome).
 
 **Move to another computer** (also between Windows and Linux): stop Fanshelf, copy the whole data folder (see
 9.1) into the data folder location on the new computer, install Fanshelf there and start it.
@@ -398,7 +428,7 @@ The first time home network access is switched on, Windows asks whether Python m
 | Stop and remove the autostart | double-click `server\windows\uninstall.bat` | `systemctl --user disable --now fanshelf`, then `rm ~/.config/systemd/user/fanshelf.service && systemctl --user daemon-reload` |
 | Remove the program | delete the Fanshelf folder | delete the Fanshelf folder |
 | Remove your library (**cannot be undone**) | delete `%LOCALAPPDATA%\Fanshelf` | `rm -r ~/.local/share/fanshelf` |
-| Extension | Firefox → Add-ons → Fanshelf → Remove | same |
+| Extension | Firefox → Add-ons → Fanshelf → Remove · Chrome → `chrome://extensions` → Fanshelf → Remove | same |
 
 The uninstall script never deletes your library.
 
@@ -413,17 +443,17 @@ The uninstall script never deletes your library.
 - **Home network access** (off by default): separate server, read-only, password (96 random bits), private
   networks only, optional HTTPS with a fingerprint to compare. **Never forward it to the internet** – use a VPN
   (WireGuard, Tailscale) to read on the go.
-- **Your logins stay in Firefox.** The extension uses your existing AO3/FF.net session like a normal page visit
+- **Your logins stay in your browser.** The extension uses your existing AO3/FF.net session like a normal page visit
   and never passes cookies or passwords on.
 - Full threat model and residual risks: [server/docs/SECURITY.md](server/docs/SECURITY.md).
 
 ## 12. Limitations
 
-- The **crawler and downloads need Firefox to be open** – the server alone cannot fetch anything, by design.
+- The **crawler and downloads need your browser (Firefox or Chrome) to be open** – the server alone cannot fetch anything, by design.
 - **FF.net is slow by necessity:** about 1.3–1.8 s per chapter to respect its rate limits – 120 chapters take
   about 3 minutes.
 - `m.fanfiction.net` is not supported – use the `www` version.
-- The extension is for Firefox only (no Chrome).
+- Chrome: the extension is loaded in developer mode (not from the Chrome Web Store); Safari is not supported.
 - macOS has no installer or autostart yet; the data folder there follows the Linux layout.
 
 ## 13. Documentation, development and tests
@@ -440,10 +470,12 @@ The uninstall script never deletes your library.
 
 ```bash
 cd server && python3 -m unittest discover -s tests     # Windows: py -m unittest discover -s tests
-cd extension && npm install && npm test                # parsers, crawler, Cloudflare, end-to-end against a real server
+cd extension && npm install && npm test                # parsers (jsdom + linkedom), crawler, Cloudflare, end-to-end, Chrome build
 ```
 
 Every push runs all tests on **Linux, Windows and macOS** with Python 3.9, 3.10 and 3.13 (GitHub Actions), plus a real
-run of the Windows installer: autostart shortcut, automatic restart after a code change and uninstall.
+run of the Windows installer: autostart shortcut, automatic restart after a code change and uninstall. The Chrome
+build is made and tested on every push as well (a service worker without a DOM, as in Chrome); the zip is kept as a
+build artifact.
 
 Code, comments and documentation are in English; the interface is in English and German.

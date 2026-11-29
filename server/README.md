@@ -8,7 +8,7 @@ organize, read, and export as EPUB. No cloud service, no dependencies besides Py
 ## How it works
 
 ```
- Firefox + Fanshelf extension                   your computer
+ Firefox/Chrome + Fanshelf extension            your computer
  ┌──────────────────────────────┐   JSON    ┌───────────────────────────────┐
  │ Button on AO3/FF.net         │ ────────► │ fanshelf.py  (127.0.0.1:7341) │
  │ Background crawler           │           │  SQLite · reader · EPUB       │
@@ -17,7 +17,7 @@ organize, read, and export as EPUB. No cloud service, no dependencies besides Py
  └──────────────────────────────┘
 ```
 
-Firefox fetches the chapters, not the server. That is the only way downloads get past Cloudflare
+Your browser fetches the chapters, not the server. That is the only way downloads get past Cloudflare
 (FanFiction.net), and it means AO3 works that are visible to registered users only work with your login.
 The extension lives in `workspace_firefox_addons/Fanshelf`.
 
@@ -28,7 +28,7 @@ The extension lives in `workspace_firefox_addons/Fanshelf`.
    so `install.sh` is only needed once – and again when the service definition changes. It stops old
    Fanshelf processes first and checks at the end that the right version is answering.
    Without the service: `python3 fanshelf.py --open --auto-reload`
-2. Install the **Fanshelf extension** in Firefox (see its README).
+2. Install the **Fanshelf extension** in Firefox or Chrome (see its README).
 3. Open `http://127.0.0.1:7341/` once. The extension connects automatically; a green dot appears at the top.
 4. Open a story on AO3 or FF.net. **📚 Save to Fanshelf** appears in the bottom right.
 
@@ -124,7 +124,7 @@ Full security concept: [`docs/SECURITY.md`](docs/SECURITY.md).
   3 minutes.
 - Cloudflare checks are solved through a background tab and the download then continues. If Cloudflare wants
   a click from you, a notification asks for it (details in the extension README).
-- The crawler only runs while Firefox is open; missed checks are caught up on the next start.
+- The crawler only runs while your browser is open; missed checks are caught up on the next start.
 - m.fanfiction.net is not supported (please use the www version).
 
 ## Development

@@ -1,7 +1,7 @@
 {
   "manifest_version": 2,
   "name": "Fanshelf",
-  "version": "4.4.0",
+  "version": "4.5.0",
   "description": "Saves stories from AO3 and FanFiction.net to your local Fanshelf library and checks them for new chapters automatically.",
   "browser_specific_settings": {
     "gecko": {
@@ -32,6 +32,7 @@
   ],
   "background": {
     "scripts": [
+      "lib/compat.js",
       "lib/parsers.js",
       "lib/i18n.js",
       "lib/queue.js",
@@ -49,6 +50,7 @@
         "https://fanfiction.net/*"
       ],
       "js": [
+        "lib/compat.js",
         "lib/parsers.js",
         "lib/i18n.js",
         "lib/button-ui.js",
@@ -62,6 +64,7 @@
         "http://localhost/*"
       ],
       "js": [
+        "lib/compat.js",
         "pair.js"
       ],
       "run_at": "document_idle"

@@ -9,6 +9,7 @@ const { spawn, execFileSync } = require("child_process");
 const { JSDOM } = require("jsdom");
 
 const { SERVER_DIR, PYTHON } = require("./env");
+const { deliver, unwrapMsg } = require("./harness");
 const EXT = path.resolve(__dirname, "..");
 const PORT = 7000 + Math.floor(Math.random() * 900);
 const BASE = `http://127.0.0.1:${PORT}`;
@@ -103,15 +104,17 @@ const api = async (method, p, body) => (await fetch(BASE + p, { method, headers:
   w.Response = Response;
   const realTimeout = w.setTimeout.bind(w);
   w.setTimeout = (fn, ms, ...a) => realTimeout(fn, ms >= 10000 || ms === 3000 ? ms : 1, ...a); // skip pauses
-  for (const f of ["lib/parsers.js", "lib/i18n.js", "lib/queue.js", "lib/crawler.js", "lib/cfrecover.js", "background.js"]) w.eval(fs.readFileSync(path.join(EXT, f), "utf8"));
+  for (const f of ["lib/compat.js", "lib/parsers.js", "lib/i18n.js", "lib/queue.js", "lib/crawler.js", "lib/cfrecover.js", "background.js"]) w.eval(fs.readFileSync(path.join(EXT, f), "utf8"));
   const bg = w.__fanshelfBg;
   await bg.loadConfig();
+  await bg.configReady;
   assert.strictEqual(JSON.stringify(alarms.at(-1)), JSON.stringify(["crawl", { delayInMinutes: 1, periodInMinutes: 5 }]));
 
+  const send = async (msg, sender) => unwrapMsg(await deliver(w.__onMessage, msg, sender));
   // pairing only from localhost pages
-  assert.strictEqual(await w.__onMessage({ type: "pair", server: BASE, token: token() }, { url: "https://evil.example/" }), false);
-  assert.strictEqual(await w.__onMessage({ type: "pair", server: BASE, token: "falsch" }, { url: BASE + "/" }), false);
-  assert.strictEqual(await w.__onMessage({ type: "pair", server: BASE, token: token() }, { url: BASE + "/" }), true);
+  assert.strictEqual(await send({ type: "pair", server: BASE, token: token() }, { url: "https://evil.example/" }), false);
+  assert.strictEqual(await send({ type: "pair", server: BASE, token: "falsch" }, { url: BASE + "/" }), false);
+  assert.strictEqual(await send({ type: "pair", server: BASE, token: token() }, { url: BASE + "/" }), true);
   assert.strictEqual(storage.token, token());
 
   // ---------- crawl ----------

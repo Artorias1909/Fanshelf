@@ -1,4 +1,4 @@
-# Fanshelf – Firefox extension
+# Fanshelf – browser extension (Firefox and Chrome)
 
 Companion to the Fanshelf server (`workspace_python/Fanshelf`). The extension does two things:
 
@@ -8,7 +8,10 @@ Companion to the Fanshelf server (`workspace_python/Fanshelf`). The extension do
    new chapters. New chapters are downloaded right away (can be turned off), optionally with a desktop
    notification.
 
-Requests go through Firefox, i.e. with your cookies and your Cloudflare clearance. That is why this also works
+It runs in **Firefox** (Manifest V2, `manifest.json`) and in **Chrome** and Chromium-based browsers – Edge, Brave,
+Vivaldi, Opera – (Manifest V3, built from the same sources into `dist/chrome`, see [Chrome](#chrome)).
+
+Requests go through your browser, i.e. with your cookies and your Cloudflare clearance. That is why this also works
 on FanFiction.net.
 
 Step-by-step instructions for everything below: the [User Guide](../../workspace_python/Fanshelf/docs/USER_GUIDE.md)
@@ -26,7 +29,7 @@ Fanshelf** in as many tabs as you like:
 - Below the button there is a **collapsible queue**: what is running (with progress bar), what is waiting
   (✕ to remove), what is done (↗ open), errors (↻ try again), plus **Cancel waiting** and **Clear finished**.
   On other AO3/FF.net pages the widget appears while downloads are running.
-- The queue survives a Firefox restart and continues afterwards.
+- The queue survives a browser restart and continues afterwards.
 - Pages are fetched through an open AO3 or FF.net tab (same cookies and Cloudflare clearance as when
   browsing). If none is open, the extension fetches directly.
 - The crawler also queues the updates it finds and pauses while the queue is working.
@@ -86,7 +89,7 @@ Per run the crawler checks at most 40 stories, with 4–8 s between them. On a r
 check that cannot be solved, the affected site is paused for 30 minutes; the story stays due and is checked
 again afterwards. Works deleted online get a red “deleted online – only you have it” badge.
 
-The crawler only runs while Firefox is open.
+The crawler only runs while the browser is open.
 
 ## Import and Discover
 
@@ -112,7 +115,7 @@ FanFiction.net (sometimes AO3 too) occasionally puts a Cloudflare check in betwe
 bypass it – it automatically does what you would do by hand:
 
 1. It opens the blocked page in **its own background tab**. Your open tabs are never reloaded.
-2. Firefox usually solves the check there by itself. Then the download continues – on FF.net from the first
+2. The browser usually solves the check there by itself. Then the download continues – on FF.net from the first
    missing chapter.
 3. If Cloudflare wants a click from you, a notification appears after about 45 seconds. Clicking it brings
    the tab to the front; after you confirm, everything continues on its own (it waits up to 5 minutes).
@@ -122,6 +125,8 @@ There are up to two such restarts per download. The crawler tries once per run s
 and otherwise pauses for 30 minutes as before.
 
 ## Installation
+
+### Firefox
 
 **To try it out** (until Firefox restarts):
 `about:debugging#/runtime/this-firefox` → *Load Temporary Add-on…* → choose `manifest.json`.
@@ -139,9 +144,45 @@ and otherwise pauses for 30 minutes as before.
 Alternative without signing: Firefox Developer Edition or Nightly with `xpinstall.signatures.required = false`
 in `about:config`.
 
-**Connect:** start Fanshelf and open the library (`http://127.0.0.1:7341`) once in Firefox. The extension reads
+### Chrome
+
+```bash
+npm install
+npm run build:chrome      # → dist/chrome
+```
+
+`chrome://extensions` (Edge: `edge://extensions`, Brave: `brave://extensions`, Opera: `opera://extensions`) →
+switch on **Developer mode** → **Load unpacked** → choose `dist/chrome`. After changes: build again and press ↻
+on the extension's card. `npm run pack:chrome` also writes `dist/fanshelf-chrome-<version>.zip`.
+
+### Connect
+
+Start Fanshelf and open the library (`http://127.0.0.1:7341`) once in the browser with the extension. The extension reads
 the server address and token there and connects automatically. Afterwards a green dot appears in the library
 and the extension popup says “Connected to 127.0.0.1:7341”.
+
+## Chrome
+
+One codebase, two manifests. `scripts/build-chrome.js` copies the sources unchanged into `dist/chrome` and adds:
+
+| | Firefox (`manifest.json`, MV2) | Chrome (`dist/chrome/manifest.json`, MV3, generated) |
+|---|---|---|
+| Background | persistent background page | service worker `background-sw.js` → `importScripts()` of the same scripts |
+| HTML parsing in the background | the page's `DOMParser` | `vendor/dom.js`: [linkedom](https://github.com/WebReflection/linkedom)'s `DOMParser`, bundled with esbuild (a service worker has no DOM) |
+| Toolbar button | `browser_action` | `action` |
+| Host permissions | in `permissions` | in `host_permissions` |
+| Icons | SVG | PNG 16/32/48/128 (`icons/`, rendered from `icon.svg`) |
+
+Shared code lives in `lib/compat.js` (loaded first everywhere):
+
+- `browser.*` falls back to `chrome.*` (Chrome's MV3 APIs return Promises, like Firefox's).
+- **Messages:** `FanshelfMsg.listen(handler)` answers through `sendResponse` + `return true` – the way that works
+  in both browsers (a listener returning a Promise only works in Firefox). Errors travel as
+  `{__fanshelfError}` and are thrown again by `FanshelfMsg.send` / `sendTab`.
+- **Service worker lifetime:** Chrome stops an idle worker after ~30 s. `background.js` loads its configuration on
+  every start (`configReady`; messages, alarms and notification clicks wait for it), creates the crawler alarm only
+  if it is missing, and keeps the worker alive while the queue, the crawler or a Discover search is busy. The queue
+  is persisted anyway and resumes after a restart.
 
 ## Language
 
@@ -151,14 +192,17 @@ Button, popup and notifications follow the language set in Fanshelf's settings (
 
 ```bash
 npm install
-npm test        # parsers, crawler, Cloudflare, end-to-end; finds the server in ../server or
+npm test        # parsers (jsdom and linkedom), crawler, Cloudflare, end-to-end, Chrome build; finds the server in ../server or
                 # ../../workspace_python/Fanshelf, else set FANSHELF_SERVER (and FANSHELF_PYTHON if needed)
 npm run lint
 npm run dev     # starts a test Firefox with the extension
+npm run build:chrome   # Chrome version → dist/chrome (pack:chrome: plus a zip)
 ```
 
 | File | Purpose |
 |---|---|
+| `lib/compat.js` | Firefox/Chrome compatibility: `browser` alias, messaging, environment |
+| `scripts/build-chrome.js` | Builds the Chrome version (MV3 manifest, service worker, bundled DOMParser, zip) |
 | `background.js` | Server connection, messages (`MESSAGES`), tab proxy, notifications, pairing confirmation |
 | `lib/queue.js` | Download queue (one lane per site, persisted, live status, Cloudflare retries) |
 | `lib/crawler.js` | Crawler: check due stories, queue updates, pause on rate limits |
@@ -172,7 +216,10 @@ npm run dev     # starts a test Firefox with the extension
 
 Tests: `tests/test_parsers.js` (parsers), `tests/test_crawler.js` (crawler), `tests/test_cloudflare.js`
 (Cloudflare recovery), `tests/test_e2e.js` (several tabs + background + library pages + real server, via
-`tests/harness.js`).
+`tests/harness.js`; its message mock behaves like Chrome, so a listener that only works in Firefox fails),
+`tests/test_chrome.js` (builds `dist/chrome` and runs its service worker without a DOM, with `chrome.*` only,
+against a real server: pairing, errors, a download, Discover). `FANSHELF_DOM=linkedom node tests/test_parsers.js`
+runs the parser tests with the Chrome DOM (`npm test` does both).
 
 In depth (message protocol, queue, crawler, security): `docs/ARCHITECTURE.md` in the server folder.
 

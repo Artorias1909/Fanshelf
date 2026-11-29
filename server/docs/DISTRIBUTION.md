@@ -12,7 +12,7 @@ without help, these hurdles need to be cleared – sorted by effort and impact.
 | Paths tailored to your folder layout | Solved in 4.5: the tests find `../server` (repository) or `workspace_python/…`, or use `FANSHELF_SERVER` |
 | Data folder follows the Linux pattern | Done for Windows in 4.5 (`%LOCALAPPDATA%\Fanshelf`); macOS would want `~/Library/Application Support` |
 | Autostart only via systemd | Windows done in 4.5 (Startup folder); macOS (launchd) is missing |
-| Firefox only | The extension uses Manifest V2 with a persistent background script – Chrome requires MV3 |
+| Firefox only | Solved in ext 4.5: the same sources also build a Chrome version (Manifest V3, `npm run build:chrome`); it is loaded unpacked in developer mode – the Chrome Web Store would be the next step (one-time $5 developer fee, review) |
 
 ## Recommended path
 
@@ -48,9 +48,9 @@ without help, these hurdles need to be cleared – sorted by effort and impact.
 1. **Ready-made programs** for Windows/macOS (PyInstaller or Nuitka in CI), optionally with a tray icon
    (start/stop, open library). Caution: without code signing, Windows SmartScreen and macOS Gatekeeper warn –
    signing costs money (Apple developer account, Windows certificate).
-2. **Chrome/Edge version:** port to Manifest V3. Biggest tasks: the background script becomes a service worker
-   (it goes to sleep → queue and crawler must persist every step), and `DOMParser` doesn't exist there (move
-   the parsers into an offscreen document).
+2. **Chrome/Edge version:** done in ext 4.5 (Manifest V3 build from the same sources, service worker with a
+   bundled `DOMParser`, keepalive while busy). Left: publishing in the Chrome Web Store / Edge Add-ons with
+   `npm run pack:chrome`'s zip, so updates arrive automatically.
 3. **“Server on another device”** (home server, NAS, Docker): then today's “localhost only” model is no longer
    enough. You would need real authentication for everything, HTTPS with a proper certificate (e.g. via a
    reverse proxy like Caddy) and pairing by code instead of automatically. That is a security concept of its

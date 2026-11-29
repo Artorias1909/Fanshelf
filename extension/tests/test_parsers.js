@@ -6,11 +6,22 @@ const assert = require("assert");
 const { JSDOM } = require("jsdom");
 
 const src = fs.readFileSync(path.join(__dirname, "../lib/parsers.js"), "utf8");
+// FANSHELF_DOM=linkedom: run the same tests with linkedom – the DOM the Chrome build bundles for its
+// service worker (no DOMParser there) – instead of jsdom
+const LINKEDOM = process.env.FANSHELF_DOM === "linkedom";
 function load(html, url) {
+  if (LINKEDOM) {
+    const vm = require("vm");
+    const { DOMParser } = require("linkedom");
+    const ctx = vm.createContext({ DOMParser, URL, URLSearchParams, Response, setTimeout, clearTimeout, console, AbortController });
+    vm.runInContext(src, ctx);
+    return { hooks: ctx.FanshelfParsers, doc: new DOMParser().parseFromString(html, "text/html"), win: ctx };
+  }
   const dom = new JSDOM(html, { url, runScripts: "outside-only" });
   dom.window.eval(src);
   return { hooks: dom.window.FanshelfParsers, doc: dom.window.document, win: dom.window };
 }
+if (LINKEDOM && require.main === module) console.log("(DOM: linkedom)");
 module.exports = { load };
 if (require.main !== module) return;
 

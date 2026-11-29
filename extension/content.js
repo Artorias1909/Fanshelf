@@ -11,7 +11,7 @@
 
   // make requests "as the page" (same origin, cookies, Cloudflare clearance)
   const pageFetch = (typeof content !== "undefined" && content.fetch) ? content.fetch.bind(content) : fetch.bind(window);
-  const send = msg => browser.runtime.sendMessage(msg);
+  const send = msg => FanshelfMsg.send(msg);
 
   let t = FanshelfI18n.make("de");
   let ui = null, hidden = false, server = null;
@@ -21,10 +21,10 @@
   const bulk = { phase: "idle", toAdd: [], msg: "" };
 
   // ---------------------------------------------------------------- messages from the background
-  browser.runtime.onMessage.addListener(msg => {
+  FanshelfMsg.listen(msg => {
     if (!msg) return undefined;
     if (msg.type === "proxyFetch") {
-      if (new URL(msg.url).origin !== location.origin) return Promise.resolve(null);
+      if (new URL(msg.url).origin !== location.origin) return null;
       return pageFetch(msg.url, { credentials: "include" })
         .then(async r => ({ status: r.status, body: await r.text(), retryAfter: r.headers.get("Retry-After") }))
         .catch(() => null);

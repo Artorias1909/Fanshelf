@@ -1,7 +1,24 @@
 # Changelog
 
 Server (`workspace_python/Fanshelf`) and extension (`workspace_firefox_addons/Fanshelf`) have their own version
-numbers; where possible they are kept in step (server 4.6.0, extension 4.4.0).
+numbers; where possible they are kept in step (server 4.6.1, extension 4.5.0).
+
+## 4.6.1 (server) / 4.5.0 (extension) – Chrome
+
+- **The extension now also runs in Chrome** – and in Edge, Brave, Vivaldi and Opera – from the same code as the
+  Firefox version. `npm run build:chrome` makes `dist/chrome` (Manifest V3), loaded via `chrome://extensions` →
+  *Developer mode* → *Load unpacked*; `npm run pack:chrome` also writes a zip. Firefox is unchanged (Manifest V2,
+  signed as before).
+- In Chrome the background part is a service worker: it parses pages with a bundled DOMParser (linkedom),
+  loads its configuration on every start, keeps itself awake while downloads, crawler checks or Discover searches
+  run, and continues the queue after Chrome restarted it. The crawler alarm survives restarts without being
+  postponed.
+- `lib/compat.js`: `browser` → `chrome` fallback and messaging that works in both browsers (answers through
+  `sendResponse`; errors reach the sender as real errors). PNG icons for Chrome, rendered from `icon.svg`.
+- Interface texts and documentation no longer say “Firefox only” (README, User Guide section 4.4, architecture).
+- Tests: parser tests also run with linkedom; the e2e message mock now follows Chrome's rules; new
+  `test_chrome.js` builds the Chrome version and runs its service worker without a DOM against a real server;
+  CI builds the Chrome zip and keeps it as an artifact.
 
 ## 4.6.0 (server) / 4.4.0 (extension) – Discover your way
 

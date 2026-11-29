@@ -1,5 +1,6 @@
 // Test harness: real Fanshelf server + background.js + any number of "tabs" with content.js in jsdom.
-// Messages flow as in Firefox: runtime.sendMessage (tab → background), tabs.sendMessage (background → tab).
+// Messages flow as in the browsers: runtime.sendMessage (tab → background), tabs.sendMessage (background → tab);
+// listeners get (msg, sender, sendResponse) and answer through sendResponse (works in Firefox and Chrome).
 const fs = require("fs");
 const os = require("os");
 const path = require("path");
@@ -12,6 +13,24 @@ const EXT = path.resolve(__dirname, "..");
 const read = f => fs.readFileSync(path.join(EXT, f), "utf8");
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const clone = x => (x === undefined ? undefined : JSON.parse(JSON.stringify(x)));
+
+/**
+ * Calls an onMessage listener the way Chrome does: the answer only counts through sendResponse, and only
+ * if the listener answered synchronously or returned true. A returned Promise is NOT an answer (that only
+ * works in Firefox) – so the tests catch listeners that would stay silent in Chrome.
+ * Resolves with the raw answer (error markers included), like runtime/tabs.sendMessage.
+ */
+function deliver(fn, msg, sender) {
+  return new Promise(resolve => {
+    let answered = false;
+    const r = fn(msg, sender, v => { if (!answered) { answered = true; resolve(v); } });
+    if (r !== true && !answered) resolve(undefined);
+  });
+}
+const unwrapMsg = v => {
+  if (v && typeof v === "object" && Object.prototype.hasOwnProperty.call(v, "__fanshelfError")) throw new Error(v.__fanshelfError);
+  return v;
+};
 
 /** Shortens pauses (chapter gaps, queue gaps, animations); timeouts for aborts stay. */
 function fastTimers(w) {
@@ -83,14 +102,15 @@ async function createExtension(server, site) {
       sendMessage: async (id, msg) => {
         const tb = tabs.get(id);
         if (!tb || !tb.listener) throw new Error("no receiver");
-        return clone(await tb.listener(clone(msg), {}));
+        return clone(await deliver(tb.listener, clone(msg), {}));
       },
     },
   };
-  for (const f of ["lib/parsers.js", "lib/i18n.js", "lib/queue.js", "lib/crawler.js", "lib/cfrecover.js", "background.js"]) bw.eval(read(f));
+  for (const f of ["lib/compat.js", "lib/parsers.js", "lib/i18n.js", "lib/queue.js", "lib/crawler.js", "lib/cfrecover.js", "background.js"]) bw.eval(read(f));
   const bg = bw.__fanshelfBg;
   await bg.loadConfig();
-  await bgListener({ type: "pair", server: server.base, token: server.token }, { url: server.base + "/" });
+  await bg.configReady;
+  await deliver(bgListener, { type: "pair", server: server.base, token: server.token }, { url: server.base + "/" });
 
   // ---------- tabs ----------
   async function openTab(url, html) {
@@ -105,12 +125,12 @@ async function createExtension(server, site) {
     w.open = () => null;
     w.browser = {
       runtime: {
-        sendMessage: async msg => clone(await bgListener(clone(msg), { url, tab: { id: tab.id } })),
+        sendMessage: async msg => clone(await deliver(bgListener, clone(msg), { url, tab: { id: tab.id } })),
         onMessage: { addListener: fn => (tab.listener = fn) },
       },
       storage: { local: storageApi },
     };
-    for (const f of ["lib/parsers.js", "lib/i18n.js", "lib/button-ui.js", "content.js"]) w.eval(read(f));
+    for (const f of ["lib/compat.js", "lib/parsers.js", "lib/i18n.js", "lib/button-ui.js", "content.js"]) w.eval(read(f));
     const ui = () => {
       const host = w.document.getElementById("fanshelf-ext-host");
       if (!host) return null;
@@ -158,7 +178,7 @@ async function createExtension(server, site) {
     w.fetch = (u, o) => fetch(new URL(String(u), url).href, o);
     w.browser = {
       runtime: {
-        sendMessage: async msg => clone(await bgListener(clone(msg), { url, tab: { id: tab.id } })),
+        sendMessage: async msg => clone(await deliver(bgListener, clone(msg), { url, tab: { id: tab.id } })),
         onMessage: { addListener: fn => (tab.listener = fn) },
       },
     };
@@ -167,6 +187,7 @@ async function createExtension(server, site) {
     w.addEventListener("error", e => errors.push(e.message));
     for (const [k, v] of Object.entries(opts.storage || {})) w.localStorage.setItem(k, v);
     for (const f of scripts) runScript(fs.readFileSync(path.join(WEB, f), "utf8"));
+    w.eval(read("lib/compat.js"));
     w.eval(read("pair.js"));
     tab.errors = errors;
     tab.$ = sel => w.document.querySelector(sel);
@@ -185,9 +206,9 @@ async function createExtension(server, site) {
     }
   }
 
-  return { bg, bw, openTab, openLibrary, log, notifications, storage, until, bgSend: m => bgListener(m, { url: "moz-extension://test/popup.html" }),
+  return { bg, bw, openTab, openLibrary, log, notifications, storage, until, bgSend: async m => unwrapMsg(await deliver(bgListener, m, { url: "moz-extension://test/popup.html" })),
            /** Message with any sender (e.g. as a web page in a tab) */
-           bgDirect: (m, sender) => bgListener(clone(m), sender) };
+           bgDirect: async (m, sender) => unwrapMsg(await deliver(bgListener, clone(m), sender)) };
 }
 
-module.exports = { startServer, createExtension, sleep };
+module.exports = { deliver, unwrapMsg, startServer, createExtension, sleep };

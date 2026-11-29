@@ -9,7 +9,7 @@ English (you can switch to German at any time, see [Language](#18-language)).
 1. [What Fanshelf is](#1-what-fanshelf-is)
 2. [Requirements](#2-requirements)
 3. [Installing the server](#3-installing-the-server)
-4. [Installing the Firefox extension](#4-installing-the-firefox-extension)
+4. [Installing the browser extension (Firefox or Chrome)](#4-installing-the-browser-extension-firefox-or-chrome)
 5. [Connecting extension and library](#5-connecting-extension-and-library)
 6. [Saving stories](#6-saving-stories)
 7. [The download queue](#7-the-download-queue)
@@ -39,8 +39,8 @@ Fanshelf is your personal, offline fanfiction library for **Archive of Our Own (
 - **The server** (`fanshelf.py`) runs on your computer. It stores everything in one database, shows the
   library and the reader in your browser at `http://127.0.0.1:7341`, and exports EPUB files. It is only
   reachable from your own computer.
-- **The Firefox extension** puts a **📚 Save to Fanshelf** button on AO3 and FF.net and does the actual
-  downloading. Because Firefox fetches the pages, your AO3 login and FF.net's Cloudflare check work just as
+- **The browser extension** (Firefox or Chrome) puts a **📚 Save to Fanshelf** button on AO3 and FF.net and
+  does the actual downloading. Because your browser fetches the pages, your AO3 login and FF.net's Cloudflare check work just as
   they do when you browse.
 
 Nothing is sent to any cloud service. Your library lives in `~/.local/share/fanshelf/` (Windows:
@@ -51,7 +51,8 @@ Nothing is sent to any cloud service. Your library lives in `~/.local/share/fans
 - **Linux** with systemd (developed on CachyOS/Arch) or **Windows 10/11** (see [3.4](#34-windows)). macOS works by
   starting the server by hand, see [3.3](#33-without-the-service).
 - Python 3.9 or newer (`python3 --version`, on Windows `py --version`). No extra packages are needed.
-- Firefox (regular release, Developer Edition or Nightly).
+- Firefox 140+ (regular release, Developer Edition or Nightly) **or** Chrome 120+ / a Chromium-based browser
+  (Edge, Brave, Vivaldi, Opera). For the Chrome version also Node.js (to build it once).
 - For permanent installation of the extension: Node.js/npm and a free addons.mozilla.org (AMO) account.
 - Optional: `openssl` (only for HTTPS on the home network; on Windows the one from Git for Windows is found
   automatically).
@@ -70,8 +71,8 @@ Nothing is sent to any cloud service. Your library lives in `~/.local/share/fans
    - creates the systemd user service `fanshelf` that runs **directly from this folder** and starts when you
      log in,
    - checks at the end that the right version answers. You should see
-     `✓ Fanshelf 4.6.0 is running:  http://127.0.0.1:7341/`.
-3. Open `http://127.0.0.1:7341/` in Firefox. You see an empty library with three getting-started steps.
+     `✓ Fanshelf 4.6.1 is running:  http://127.0.0.1:7341/`.
+3. Open `http://127.0.0.1:7341/` in your browser. You see an empty library with three getting-started steps.
 
 The service restarts itself when files in the folder change (auto-reload). You only need to run
 `install.sh` again when the service definition changes – or to change the port.
@@ -112,7 +113,7 @@ in the browser), `--quiet` (no request logs), `--auto-reload`.
    - puts a shortcut **Fanshelf** into your Startup folder (`shell:startup`), so it starts when you sign in –
      without a console window and without admin rights,
    - starts it right away, checks the version and opens the library in your browser.
-4. Install the Firefox extension as in [4](#4-installing-the-firefox-extension).
+4. Install the browser extension as in [4](#4-installing-the-browser-extension-firefox-or-chrome).
 
 | | Windows |
 |---|---|
@@ -127,9 +128,11 @@ Auto-reload works on Windows too: after `git pull` Fanshelf restarts by itself w
 The first time the home network access is switched on, Windows asks whether Python may accept connections –
 allow it for **private networks** only.
 
-## 4. Installing the Firefox extension
+## 4. Installing the browser extension (Firefox or Chrome)
 
-The extension lives in `/mnt/Programming/workspace_firefox_addons/Fanshelf`. You have three options.
+The extension lives in `/mnt/Programming/workspace_firefox_addons/Fanshelf` (in the repository: `extension/`).
+The same code runs in Firefox and in Chrome. Install it in the browser you read AO3/FF.net in – it uses that
+browser's logins. For Firefox there are three options (4.1–4.3), for Chrome see 4.4.
 
 ### 4.1 Temporarily (to try it out)
 
@@ -165,13 +168,35 @@ Mozilla signs the extension for free as “unlisted” – it is not published, 
 In `about:config` set `xpinstall.signatures.required` to `false`, then install the `.xpi` (e.g. from
 `npx web-ext build`).
 
+### 4.4 Chrome, Edge, Brave, Vivaldi, Opera
+
+1. Build the Chrome version once (needs [Node.js](https://nodejs.org)):
+   ```bash
+   cd /mnt/Programming/workspace_firefox_addons/Fanshelf
+   npm install
+   npm run build:chrome
+   ```
+   The result is the folder `dist/chrome` inside the extension folder.
+2. Open `chrome://extensions` (Edge `edge://extensions`, Brave `brave://extensions`, Opera `opera://extensions`).
+3. Switch on **Developer mode** (top right), click **Load unpacked** and choose the folder `dist/chrome`.
+4. Optional: pin the Fanshelf icon through the puzzle-piece menu in the toolbar.
+
+The extension stays installed (no signing needed). **After an update** run `npm run build:chrome` again and click
+the ↻ button on the Fanshelf card in `chrome://extensions`. Chrome may remind you on start that an extension
+runs in developer mode – that is expected.
+
+Everything else works as in Firefox. One technical difference: Chrome stops the extension's background part
+when nothing is happening and starts it again when needed (an alarm, a click, a message). Fanshelf keeps it
+running while downloads, crawler checks or Discover searches are going on, and continues the queue if Chrome
+restarted it.
+
 ## 5. Connecting extension and library
 
 1. Make sure the server is running.
-2. Open `http://127.0.0.1:7341/` once in Firefox.
+2. Open `http://127.0.0.1:7341/` once in the browser with the extension.
 3. The extension recognizes the library and connects automatically. Below the toolbar a green dot and
    **Extension connected** appear.
-4. Click the Fanshelf icon in the Firefox toolbar: the popup shows **Connected to 127.0.0.1:7341**.
+4. Click the Fanshelf icon in the browser toolbar: the popup shows **Connected to 127.0.0.1:7341**.
 
 **If you change the port later**, the extension sees a *different* server. For your safety it does not switch
 silently: a notification **Fanshelf: confirm new connection** appears. Open the extension popup and choose
@@ -210,7 +235,7 @@ In the library, linked stories show a small badge such as **+ FF.net**.
 
 ### AO3 works for registered users only
 
-Log in to AO3 in Firefox first. Otherwise the download fails with *This work is for registered users only –
+Log in to AO3 in your browser first. Otherwise the download fails with *This work is for registered users only –
 please log in to AO3.*
 
 ## 7. The download queue
@@ -230,7 +255,7 @@ long FF.net download no longer makes your AO3 downloads wait. **Queued · positi
 **In the library:** the download icon in the toolbar (**Download queue**) shows the same list; a small badge
 counts the active jobs.
 
-The queue survives a Firefox restart and continues afterwards. When a bulk download is finished, a
+The queue survives a browser restart and continues afterwards. When a bulk download is finished, a
 notification sums it up (*saved · skipped · errors*).
 
 ## 8. Whole authors and series
@@ -255,7 +280,7 @@ When you save a single AO3 work that belongs to a series, the series information
 
 ## 9. Keeping stories up to date: the crawler
 
-The crawler checks your saved stories for new chapters in the background – as long as Firefox is open.
+The crawler checks your saved stories for new chapters in the background – as long as your browser is open.
 
 **Default schedule**
 
@@ -277,7 +302,7 @@ The crawler checks your saved stories for new chapters in the background – as 
 
 Click **Save**.
 
-**Check right away:** Fanshelf icon in the Firefox toolbar → **Check now**.
+**Check right away:** Fanshelf icon in the browser toolbar → **Check now**.
 
 **Status line:** below the library toolbar you see e.g. *Checked 5 min ago · 40 stories · 2 with new
 chapters · 3 due*. If AO3 or FF.net was rate-limited or blocked by Cloudflare, it says *paused: FanFiction.net*
@@ -436,7 +461,7 @@ Hover over a bar to see details.
 Bring your existing reading history into Fanshelf: **Settings** → **More** → **Import from AO3/FF.net …**
 (or open `/import`).
 
-1. Log in to AO3 and/or FF.net in Firefox. For the AO3 history, history must be enabled in your AO3
+1. Log in to AO3 and/or FF.net in your browser. For the AO3 history, history must be enabled in your AO3
    preferences.
 2. Choose a card:
 
@@ -501,7 +526,7 @@ these words** in title/summary, a word range and **complete only**.
 hits**. In the tab **Saved searches** you can run, edit (load into the form; **Save changes** or **Save as a
 new search**) and delete them, and choose how often they are checked (daily / weekly / monthly).
 
-With **report** on, the extension checks one due search per crawler run (while Firefox is open). New stories
+With **report** on, the extension checks one due search per crawler run (while your browser is open). New stories
 since the last check give a notification **Fanshelf: new suggestions (N)** – a click opens the search; new hits
 are marked **NEW** and the tab shows how many are new. The very first run only sets the starting point.
 
@@ -680,7 +705,7 @@ FF.net (and sometimes AO3) occasionally shows a Cloudflare check (“Just a mome
 it; it does what you would do by hand:
 
 1. The blocked page is opened in **a separate background tab**. Your own tabs are never reloaded.
-2. Usually Firefox passes the check on its own within seconds, and the download continues – FF.net from the
+2. Usually the browser passes the check on its own within seconds, and the download continues – FF.net from the
    first missing chapter, so nothing is fetched twice. The button shows *Cloudflare check – reloading the page
    (attempt 1/2) …*.
 3. If Cloudflare wants a click, a notification **Fanshelf: FanFiction.net needs a confirmation** appears after
@@ -712,11 +737,12 @@ See `CHANGELOG.md` for what changed in each version.
 | No button on AO3/FF.net | The button only appears while the server is running and the extension is connected. Open the library once, check the popup. On FF.net use `www.fanfiction.net` – `m.fanfiction.net` isn't supported. |
 | **Extension not connected** in the library | Reload the library page. Check that the extension is installed and enabled. If the popup asks to confirm a new connection, choose **Connect**. |
 | **Fanshelf server outdated** | Run `./install.sh` in the server folder (it stops old processes, e.g. a leftover manual start). |
-| *This work is for registered users only* | Log in to AO3 in Firefox and retry (↻). |
+| *This work is for registered users only* | Log in to AO3 in your browser and retry (↻). |
 | *Cloudflare check could not be solved* | Open the site in a normal tab, pass the check, retry (↻). See section 19. |
 | *Too many requests* | AO3/FF.net is rate-limiting. Wait a while; the crawler pauses by itself for 30 minutes. |
-| Import says *Not logged in* | Log in to the site in Firefox and click **Load list** again. AO3 history: enable it in your AO3 preferences. |
-| Crawler doesn't run | It only runs while Firefox is open. Check **Settings** → **Look for new chapters automatically**. **Check now** in the popup forces a run. |
+| Import says *Not logged in* | Log in to the site in your browser and click **Load list** again. AO3 history: enable it in your AO3 preferences. |
+| Crawler doesn't run | It only runs while your browser is open. Check **Settings** → **Look for new chapters automatically**. **Check now** in the popup forces a run. |
+| Chrome: no button / old behavior after an update | Run `npm run build:chrome` in the extension folder and click ↻ on the Fanshelf card in `chrome://extensions`. Under **Details → Site access** it must be allowed on AO3, FF.net and 127.0.0.1 (the default). |
 | E-reader can't connect | Is read access enabled (address shown in settings)? Same Wi-Fi? Firewall port open (16.2)? With HTTPS: does the app accept self-signed certificates? Try without HTTPS. |
 | KOReader: *Unauthorized* / login fails | Use **Login**, not **Register**. User and password exactly as shown in the settings; **Sync reading progress** must be ticked. |
 | Reading position doesn't sync | Was the book downloaded from Fanshelf's OPDS catalog? Only those are recognized. Is the device on your Wi-Fi (or VPN)? With HTTPS on, some apps refuse the self-signed certificate – try without HTTPS. |

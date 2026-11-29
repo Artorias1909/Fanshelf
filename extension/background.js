@@ -1,6 +1,6 @@
 "use strict";
 /**
- * Fanshelf – background script (persistent).
+ * Fanshelf – background script (Firefox: persistent background page; Chrome: service worker via background-sw.js).
  *
  * Responsibilities:
  *   - connection to the local Fanshelf server (server URL + token from the pairing, see pair.js)
@@ -138,7 +138,7 @@ async function proxyFetch(url, init) {
     for (const tab of tabs) {
       if (tab.discarded) continue;
       try {
-        const r = await browser.tabs.sendMessage(tab.id, { type: "proxyFetch", url });
+        const r = await FanshelfMsg.sendTab(tab.id, { type: "proxyFetch", url });
         if (r && typeof r.status === "number") {
           return new Response(r.body, { status: r.status, headers: r.retryAfter ? { "Retry-After": r.retryAfter } : {} });
         }
@@ -166,7 +166,8 @@ function notify(updates) {
   }
 }
 
-browser.notifications.onClicked.addListener(id => {
+browser.notifications.onClicked.addListener(id => { configReady.then(() => notificationClicked(id)); });
+function notificationClicked(id) {
   if (cloudflare.focus(id)) return;                // "confirm Cloudflare" → bring the tab to the front
   if (id === "fs-pair") {                          // confirm a new connection → open the popup as a tab
     browser.tabs.create({ url: browser.runtime.getURL("popup/popup.html") });
@@ -181,7 +182,7 @@ browser.notifications.onClicked.addListener(id => {
   }
   browser.tabs.create({ url: m ? `${state.server}/read?id=${m[1]}` : `${state.server}/` });
   browser.notifications.clear(id);
-});
+}
 
 // ---------------------------------------------------------------- queue
 /** Send the state throttled (at most every 150 ms) to popup + tabs; the newest state always wins. */
@@ -290,7 +291,11 @@ const siteOf = url => (DISCOVER_URL.ao3.test(url) ? "ao3" : DISCOVER_URL.ffnet.t
  * `seeds` = indexes of the requests that found it. Progress as scanProgress (key = "discover").
  * On a Cloudflare check: one attempt to clear it (interactive when the page asked, silent for the crawler).
  */
-async function discover(msg, sender, { interactive = true } = {}) {
+async function discover(msg, sender, opts = {}) {
+  work.discover++;
+  try { return await discoverLists(msg, sender, opts); } finally { work.discover--; }
+}
+async function discoverLists(msg, sender, { interactive = true } = {}) {
   const reqs = (msg.requests || (msg.urls || []).map(url => ({ url, pages: msg.pages })))
     .filter(r => r && typeof r.url === "string" && siteOf(r.url)).slice(0, 8);
   const tabId = sender && sender.tab && sender.tab.id;
@@ -420,19 +425,39 @@ const MESSAGES = {
   },
 };
 
-browser.runtime.onMessage.addListener((msg, sender) => {
+// ---------------------------------------------------------------- start
+// In Chrome the background is a service worker: it is started for an event and stopped when idle. So the
+// configuration is loaded on every start, listeners are registered right away (synchronously), and messages
+// that arrive before the configuration is loaded wait for it.
+let configLoaded = false;
+const configReady = loadConfig().then(() => { configLoaded = true; }, e => { configLoaded = true; console.warn("[fanshelf] config", e); });
+
+FanshelfMsg.listen((msg, sender) => {
   const handler = msg && Object.prototype.hasOwnProperty.call(MESSAGES, msg.type) && MESSAGES[msg.type];
   if (!handler) return undefined;                  // not for us → other listeners may answer
-  // call synchronously (e.g. a job is in the queue right away), the result always as a Promise
-  try { return Promise.resolve(handler(msg, sender)); } catch (e) { return Promise.reject(e); }
+  // call synchronously once loaded (e.g. a job is in the queue right away)
+  return configLoaded ? handler(msg, sender) : configReady.then(() => handler(msg, sender));
 });
 
-// ---------------------------------------------------------------- start
-browser.alarms.onAlarm.addListener(a => { if (a.name === "crawl") crawler.run(); });
-loadConfig().then(() => {
-  browser.alarms.create("crawl", { delayInMinutes: 1, periodInMinutes: TICK_MINUTES });
+browser.alarms.onAlarm.addListener(a => { if (a.name === "crawl") configReady.then(() => crawler.run()); });
+configReady.then(async () => {
+  // create the alarm only if it doesn't exist: re-creating it on every service-worker start would postpone it
+  const existing = browser.alarms.get ? await Promise.resolve(browser.alarms.get("crawl")).catch(() => null) : null;
+  if (!existing) browser.alarms.create("crawl", { delayInMinutes: 1, periodInMinutes: TICK_MINUTES });
   queue.load();   // resume interrupted downloads (e.g. after a restart)
 });
 
+/**
+ * Chrome stops an idle service worker after ~30 s. While downloads, a crawler run or a Discover search are
+ * going on, a cheap extension call every 20 s keeps it alive (Firefox's background page doesn't need this).
+ */
+const work = { discover: 0 };
+if (FanshelfEnv.isServiceWorker) {
+  setInterval(() => {
+    if (queue.busy() || crawler.status().running || work.discover > 0) browser.runtime.getPlatformInfo().catch(() => {});
+  }, 20000);
+}
+
 // for tests
-globalThis.__fanshelfBg = { state, crawl: o => crawler.run(o), pair, checkItem: crawler.checkItem, loadConfig, queue, proxyFetch, crawler, cloudflare };
+globalThis.__fanshelfBg = { state, crawl: o => crawler.run(o), pair, checkItem: crawler.checkItem, loadConfig, queue, proxyFetch, crawler,
+                            cloudflare, configReady, work };

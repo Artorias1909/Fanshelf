@@ -4,7 +4,7 @@ const SITE = { ao3: "AO3", ffnet: "FanFiction.net" };
 
 /** Build the popup: connection, crawler state, queue and "Check now". */
 async function render() {
-  const s = await browser.runtime.sendMessage({ type: "popup" });
+  const s = await FanshelfMsg.send({ type: "popup" });
   const t = FanshelfI18n.make(s.lang);
   document.documentElement.lang = t.lang;
   $("check").textContent = t("p.checkNow");
@@ -60,11 +60,11 @@ async function render() {
   }
 }
 
-$("pairyes").onclick = async () => { await browser.runtime.sendMessage({ type: "pairConfirm", accept: true }); render(); };
-$("pairno").onclick = async () => { await browser.runtime.sendMessage({ type: "pairConfirm", accept: false }); render(); };
-$("check").onclick = async () => { await browser.runtime.sendMessage({ type: "crawlNow" }); setTimeout(render, 400); };
+$("pairyes").onclick = async () => { await FanshelfMsg.send({ type: "pairConfirm", accept: true }); render(); };
+$("pairno").onclick = async () => { await FanshelfMsg.send({ type: "pairConfirm", accept: false }); render(); };
+$("check").onclick = async () => { await FanshelfMsg.send({ type: "crawlNow" }); setTimeout(render, 400); };
 $("lib").onclick = async () => {
-  const s = await browser.runtime.sendMessage({ type: "popup" });
+  const s = await FanshelfMsg.send({ type: "popup" });
   if (s.server) browser.tabs.create({ url: s.server + "/" });
   window.close();
 };

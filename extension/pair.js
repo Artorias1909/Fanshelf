@@ -19,7 +19,7 @@
     try { d = JSON.parse(ev.data); } catch { return; }
     if (!d || d.source !== "fanshelf-app" || !ALLOWED.has(d.msg && d.msg.type)) return;
     try {
-      const res = await browser.runtime.sendMessage(d.msg);
+      const res = await FanshelfMsg.send(d.msg);
       toPage({ reply: d.id, res });
     } catch (e) {
       toPage({ reply: d.id, error: String((e && e.message) || e) });
@@ -27,12 +27,12 @@
   });
 
   // pass live messages from the background on to the app
-  browser.runtime.onMessage.addListener(msg => {
+  FanshelfMsg.listen(msg => {
     if (msg && (msg.type === "queue" || msg.type === "lang" || msg.type === "scanProgress")) toPage({ push: msg.type, data: msg });
     return undefined;
   });
 
-  browser.runtime.sendMessage({ type: "pair", server: location.origin, token: token.content })
+  FanshelfMsg.send({ type: "pair", server: location.origin, token: token.content })
     .then(ok => {
       if (!ok) return;
       document.documentElement.dataset.fsExtension = "1";

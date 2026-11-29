@@ -1,6 +1,7 @@
 # dependencies and build output
 node_modules/
 web-ext-artifacts/
+dist/
 *.xpi
 .amo-upload-uuid
 # Python
