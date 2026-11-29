@@ -8,7 +8,7 @@ numbers; where possible they are kept in step (server 4.7.0, extension 4.6.0).
 - **The library's search also searches the web:** type as usual (only the library is filtered); Enter or the
   offered line “Search … on AO3 and FF.net too” asks both sites at once (AO3's search box: title, author, tags,
   summary; FF.net's keyword search). The stories you don't have yet appear above your own – interleaved by each
-  site's ranking, exclusions folded away, “More results” – each with 📖 Read and Download. A pasted story link
+  site's ranking, exclusions folded away, “More results” – a click on the title reads it in Fanshelf, Download saves it. A pasted story link
   or `ao3:123` / `ffn:123` opens it in the reader. Nothing is sent while typing. Spec
   `{site: "ao3", mode: "search", query}`; the extension accepts `/works/search` (`web/online-search.js`).
 - **Notice about new versions:** once a day the server asks GitHub for the latest release (setting
@@ -16,8 +16,9 @@ numbers; where possible they are kept in step (server 4.7.0, extension 4.6.0).
   a notice with “What's new” and how to update (`git pull` or download), per version dismissable; a newer
   extension is announced too. Settings → Privacy: on/off and “Check now”. CI creates a GitHub release for every
   new server version after all tests passed (notes from this changelog, Chrome zip attached).
-- **📖 Read** on suggestions in Discover and on an author's works under “Available online”: opens the story in
-  Fanshelf's reader without saving it. Chapters are loaded when needed (AO3: the whole work at once, FF.net
+- **Read before saving:** the title of a suggestion in Discover, of a web search result and of an author's work
+  under “Available online” opens the story in Fanshelf's reader (new tab) without saving it – no longer the page
+  on AO3/FF.net. Chapters are loaded when needed (AO3: the whole work at once, FF.net
   chapter by chapter, the next one in advance) and kept temporarily on the server.
 - **Save to Fanshelf** in the reader: normal download through the queue, then the reader continues in the saved
   story at the same place. FF.net chapters already read are taken over instead of being loaded again.

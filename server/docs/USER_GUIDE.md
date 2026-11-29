@@ -374,7 +374,7 @@ line) and Fanshelf asks both sites at once: AO3's search (title, author, tags, s
 summary). The stories you don't have yet appear above your own:
 
 - the best of each site first, mixed; **More results** loads the next page of each site;
-- every story with **📖 Read** (read it without saving, see 11.1) and **Download**;
+- click a **title** to read it in Fanshelf without saving (see 11.1); **Download** saves it;
 - what you already have is left out (it's in your library below), what your exclusions hide is folded away
   under *N hidden by your exclusions*; ✕ closes the results.
 
@@ -441,8 +441,8 @@ Open a story with **Read** on its card.
 
 Not sure yet whether a story is for you? Read it in Fanshelf first and save it only if you like it.
 
-- **📖 Read** appears on every suggestion in **Discover** and on the works under **Available online** in an
-  author's profile. It opens the story in a new tab in the reader – with your design, font and dark mode.
+- Click the **title** of a suggestion in **Discover**, of a web search result or of a work under **Available
+  online** in an author's profile. It opens the story in a new tab in Fanshelf's reader – with your design, font and dark mode.
 - A notice at the top says **Not saved yet**. Chapters are loaded from the site when you get to them (the
   extension does it with your login, like a normal visit): AO3 sends the whole work at once, FF.net one chapter
   at a time – the next one is fetched in advance while you read. Everything else in the reader works the same,

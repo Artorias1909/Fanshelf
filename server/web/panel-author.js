@@ -118,7 +118,7 @@ const AuthorPanel = (ctx) => {
 
   /** Preview card of an online work (missing in the library or with new chapters). */
   function onlineRow(it, kind) {
-    return PreviewCard.render(it, { kind, action: action(it, kind), showAuthor: false, read: kind !== "update",
+    return PreviewCard.render(it, { kind, action: action(it, kind), showAuthor: false,
       chapters: kind === "update" ? `${it.story.chapter_count} → ${it.chapters} Kap.` : null });
   }
 

@@ -414,7 +414,7 @@ lib.upsert_story(dict(site="ao3", sid="7001", url="https://archiveofourown.org/w
     assert.strictEqual(sugg.length, 1, "only what you don't have yet");
     assert(sugg[0].textContent.includes("Vorschlag Eins") && sugg[0].querySelector(".rating.r-e"), sugg[0].textContent);
     assert(sugg[0].textContent.includes("gefunden über: Harry Potter - J. K. Rowling"));
-    assert.strictEqual(sugg[0].querySelector(".oc-read").getAttribute("href"), "/read?site=ao3&sid=9001", "read without saving");
+    assert.strictEqual(sugg[0].querySelector(".online-title").getAttribute("href"), "/read?site=ao3&sid=9001", "the title opens the reader");
     sugg[0].querySelector(".oc-head button").click();
     await until(() => sugg[0].textContent.includes("eingereiht"), 3000, "queued");
     await ext.bg.queue.whenIdle();
@@ -630,7 +630,7 @@ lib.upsert_story(dict(site="ao3", sid="7001", url="https://archiveofourown.org/w
     assert.deepStrictEqual(found, ["Drachenfeuer", "Drache Ffn Eins", "Drache Ffn Zwei"], "each site's best first, without what you have");
     assert(lq.text("#online-box .on-head").includes("3 neu · 1 hast du schon · 1 ausgeblendet"), lq.text("#online-box .on-head"));
     assert(lq.text("#online-box details summary").includes("1 durch deine Ausschlüsse ausgeblendet"));
-    assert.strictEqual(lq.$$("#online-box .oc-read")[1].getAttribute("href"), "/read?site=ffnet&sid=7301", "read without saving");
+    assert.strictEqual(lq.$$("#online-box .online-title")[1].getAttribute("href"), "/read?site=ffnet&sid=7301", "the title opens the reader");
     const getBtn = lq.$$("#online-box .online-card")[0].querySelector(".oc-head button.primary");
     getBtn.click();
     await until(() => getBtn.textContent.includes("eingereiht"), 3000, "queued from the search");

@@ -138,9 +138,9 @@ Fanshelf has two parts that work together:
   marked (**Read from chapter N**).
 - **Bookmarks** with note and quote (🔖, key **B**).
 - **Search the web from the library:** not in your library? Press Enter in the search field and Fanshelf also
-  searches AO3 and FF.net – results with **📖 Read** and **Download**, your exclusions applied; a pasted link
+  searches AO3 and FF.net – click a title to read it in Fanshelf, **Download** to save it, your exclusions applied; a pasted link
   opens the story directly.
-- **Read before saving:** **📖 Read** on suggestions and on an author's other works opens a story straight in the
+- **Read before saving:** a click on the title of a suggestion, search result or an author's other work opens it straight in the
   reader; chapters load as you go, your place is kept, and **Save to Fanshelf** adds it to the library at that
   place. Opened-but-unsaved stories wait in a **Read, not saved** row for 14 days.
 - **Privacy:** images from other servers inside a fic only load when you click them; no referrer is sent.

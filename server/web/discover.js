@@ -651,7 +651,7 @@
     const ul = $("dc-dismissed");
     if (!ul) return;
     ul.replaceChildren(...(list.length ? list.map(d => h("li", {},
-      h("a", { href: PreviewCard.workUrl(d), target: "_blank", rel: "noopener" }, d.title || `#${d.sid}`),
+      h("a", { href: PreviewCard.readUrl(d), target: "_blank", rel: "noopener" }, d.title || `#${d.sid}`),
       d.author ? h("span", { class: "muted small" }, " · " + d.author) : null,
       h("button", { class: "btn small ghost", onclick: async () => { await api("DELETE", `/api/dismissed/${d.site}/${d.sid}`); renderDismissed(); } },
         t("dc.undismiss")))) : [h("li", { class: "muted small" }, t("dc.taste.noneDismissed"))]));

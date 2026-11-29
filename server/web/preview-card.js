@@ -1,6 +1,6 @@
 "use strict";
 /**
- * Preview card of an online work (author profile, Discover): site, rating, title, action,
+ * Preview card of an online work (author profile, Discover, web search): site, rating, title (→ Fanshelf's reader), action,
  * key facts, AO3 warnings, pairings, characters, genre & tags and summary (expandable).
  *
  * Input is an entry from the extension's work lists: {site, sid, title, author, fandoms, chapters,
@@ -42,10 +42,9 @@ const PreviewCard = (() => {
    * @param {Node}   [opts.extra]   extra line below the key facts (e.g. "found via …")
    * @param {boolean} [opts.showAuthor=true] author in the key facts (redundant in the author profile)
    * @param {boolean} [opts.interactive=false] pairings, characters and tags as clickable chips (see chips)
-   * @param {boolean} [opts.read=true] "Read" link: opens the work in Fanshelf's reader without saving it (new tab)
    * @returns {HTMLLIElement}
    */
-  function render(it, { action, kind = "", chapters, extra, showAuthor = true, interactive = false, read = true } = {}) {
+  function render(it, { action, kind = "", chapters, extra, showAuthor = true, interactive = false } = {}) {
     const p = it.preview;
     const meta = [
       it.fandoms && it.fandoms.length ? [...new Set(it.fandoms.map(Authors.fandomBase))].join(", ") : null,
@@ -64,9 +63,9 @@ const PreviewCard = (() => {
       h("div", { class: "oc-head" },
         h("span", { class: `qtag site-${it.site}` }, it.site === "ao3" ? "AO3" : "FFN"),
         p ? rating(p.rating) : null,
-        h("a", { class: "online-title", href: workUrl(it), target: "_blank", rel: "noopener" }, it.title || `#${it.sid}`),
-        read ? h("a", { class: "btn small ghost oc-read", href: readUrl(it), target: "_blank", rel: "noopener",
-                        title: t("pv.readTitle") }, t("pv.read")) : null,
+        // the title opens Fanshelf's reader (without saving; a saved story opens as itself)
+        h("a", { class: "online-title", href: readUrl(it), target: "_blank", rel: "noopener", title: t("pv.readTitle") },
+          it.title || `#${it.sid}`),
         action || h("span")),
       h("div", { class: "muted small oc-meta" }, meta),
       extra || null);

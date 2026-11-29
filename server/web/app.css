@@ -208,7 +208,6 @@ dialog form { display: grid; gap: .55rem; }
 .oc-head { display: flex; align-items: center; gap: .55rem; }
 .oc-head > .online-title { flex: 1 1 auto; min-width: 0; }
 .oc-head > * { flex: 0 0 auto; }
-.oc-read { text-decoration: none; }
 .oc-meta { margin-top: .25rem; }
 .oc-warn { margin-top: .3rem; color: #b3261e; }
 .oc-row { display: grid; grid-template-columns: 6.5rem minmax(0, 1fr); gap: .5rem; align-items: baseline; margin-top: .35rem; }
