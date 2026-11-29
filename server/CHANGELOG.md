@@ -1,7 +1,24 @@
 # Changelog
 
 Server (`workspace_python/Fanshelf`) and extension (`workspace_firefox_addons/Fanshelf`) have their own version
-numbers; where possible they are kept in step (server 4.7.0, extension 4.6.0).
+numbers; where possible they are kept in step (server 4.8.0, extension 4.6.0).
+
+## 4.8.0 (server) – Tidier library, refactoring
+
+- **Library filters fold away:** a **Filter** button (with the number of active filters) opens the panel with all
+  selects; active filters show as chips next to it (✕ removes one), “Reset all filters” in the panel, the panel
+  remembers open/closed. Sorting and the counter stay in the row. When nothing matches, the list says so with
+  “Show everything” (and, with search text, that Enter also searches AO3/FF.net).
+- **Leaner top bar:** Design and Settings are icons; the extension state is a small dot next to the logo
+  (hover: crawler state) – the status line only appears when the extension is not connected. On phones the search
+  gets its own row and the bar no longer overflows.
+- **Reader:** above chapter 1 only title, author, summary and one line of key facts; the full table under
+  **Details** (remembered).
+- **Refactoring:** `fanshelf.py` only starts things now – `core/http_api.py` (routes, `Handler`),
+  `core/lan_server.py` (home network), `core/runtime.py` (config, server class, auto-reload/supervisor).
+  Shared web helpers in `bridge.js`: `Ext.whenReady`, `Ext.version`, `Ext.atLeast`, `Ext.item`, `Ext.storyRef`;
+  `PreviewCard.downloadButton` – each was written 2–4 times before.
+- An extension too old to report its version (< 4.4) now gets the update notice too.
 
 ## 4.7.0 (server) / 4.6.0 (extension) – Search online, read before saving
 

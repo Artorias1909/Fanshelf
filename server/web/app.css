@@ -48,8 +48,27 @@ input[type=search]:focus, select:focus { outline: 2px solid var(--accent); outli
 .brand { display: flex; align-items: center; gap: .5rem; font: 600 1.25rem var(--font-display);
   color: var(--text); text-decoration: none; margin-right: .6rem; }
 .filters { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; padding: .8rem 1.4rem 0; }
+/* filter button + chips of the active filters; the selects live in the folding panel below */
+#f-toggle { display: inline-flex; align-items: center; gap: .4rem; }
+#f-toggle svg { flex: none; }
+#f-toggle.on { border-color: var(--accent); }
+.f-count { min-width: 1.3em; padding: 0 .35em; border-radius: 9px; background: var(--accent); color: var(--on-accent);
+  font: 600 .72rem/1.3rem var(--font-ui); text-align: center; }
+.f-chips { display: flex; flex-wrap: wrap; gap: .35rem; align-items: center; }
+.chip.f-chip { display: inline-flex; align-items: center; gap: .35rem; font-size: .85rem; cursor: pointer; }
+.chip.f-chip .x { color: var(--muted); font-size: .75em; }
+.chip.f-chip:hover .x { color: var(--accent); }
+.f-right { margin-left: auto; display: flex; align-items: center; gap: .7rem; }
+.f-panel { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: .5rem .6rem; align-items: center;
+  margin: .6rem 1.4rem 0; padding: .8rem; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; }
+.f-panel select { width: 100%; }
+.f-panel #f-reset { justify-self: start; }
+.no-match { grid-column: 1 / -1; text-align: center; padding: 2.5rem 1rem; color: var(--muted); }
+.no-match p { margin: 0 0 1rem; }
+@media (max-width: 440px) { .lib .topbar .brand { font-size: 0; gap: 0; } .lib .topbar .brand img { margin-right: .1rem; } }
+.brand-dot { width: 7px; height: 7px; align-self: flex-start; margin: .2rem 0 0 -.25rem; }
 .chk { display: inline-flex; gap: .3rem; align-items: center; font-size: .92em; }
-#count { margin-left: auto; font-size: .9em; }
+#count { font-size: .9em; white-space: nowrap; }
 
 .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(380px, 1fr)); gap: 1rem; padding: 1rem 1.4rem 3rem; }
 /* content-visibility: cards outside the screen are not rendered (large libraries) */
@@ -106,7 +125,12 @@ body.reader.w-narrow { --mw: 34rem; } body.reader.w-wide { --mw: 52rem; }
 #r-main { max-width: var(--mw); margin: 0 auto; padding: 2rem 1.3rem 4rem; }
 #r-info { border-bottom: 1px solid var(--line); margin-bottom: 2rem; padding-bottom: 1.2rem; font-size: .95rem; }
 #r-info h1 { font: 600 2rem/1.2 var(--font-display); margin: 0 0 .3rem; }
-#r-info dl { display: grid; grid-template-columns: max-content 1fr; gap: .15rem .9rem; font-size: .9em; }
+#r-info dl { display: grid; grid-template-columns: max-content 1fr; gap: .15rem .9rem; font-size: .9em; margin: .7rem 0 0; }
+.r-details summary { cursor: pointer; list-style: none; display: flex; flex-wrap: wrap; gap: .3rem .8rem; align-items: baseline; font-size: .9em; }
+.r-details summary::-webkit-details-marker { display: none; }
+.r-details .r-more { color: var(--accent); white-space: nowrap; }
+.r-details .r-more::after { content: " ▾"; }
+.r-details[open] .r-more::after { content: " ▴"; }
 #r-info dt { color: var(--muted); }
 #r-info dd { margin: 0; }
 .prose { font-size: var(--fs); line-height: var(--lh); font-family: var(--font-prose); hyphens: auto; overflow-wrap: break-word; }
@@ -126,6 +150,13 @@ body.font-sans .prose { font-family: var(--font-prose-sans); }
 @media (max-width: 640px) {
   .cards { grid-template-columns: 1fr; padding: .8rem; }
   .topbar, .filters { padding-left: .8rem; padding-right: .8rem; }
+  .topbar { flex-wrap: wrap; row-gap: .5rem; }
+  .lib .topbar .searchwrap { order: 9; flex-basis: 100%; }
+  .lib .topbar .brand { margin-right: auto; }
+  .f-panel { margin-left: .8rem; margin-right: .8rem; grid-template-columns: 1fr 1fr; }
+  .f-right { margin-left: 0; width: 100%; justify-content: space-between; flex-wrap: wrap; gap: .3rem .7rem; }
+  .lib .topbar { gap: .4rem; }
+  .lib .topbar .icon-btn { padding: .38em .5em; }
   #install-link { display: none; }
   #r-chapter { max-width: 40vw; }
 }

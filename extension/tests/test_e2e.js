@@ -654,6 +654,21 @@ lib.upsert_story(dict(site="ao3", sid="7001", url="https://archiveofourown.org/w
     lq.$(".topbar .brand").dispatchEvent(new lq.w.MouseEvent("click", { bubbles: true, cancelable: true, button: 0 }));
     assert.deepStrictEqual([lq.$("#q").value, lq.$("#f-site").value, lq.$("#f-fav").checked, lq.$("#sort").value], ["", "", false, "title"]);
     assert(lq.$("#online-box").hidden, "web search offer closed");
+    // filters sit in a folding panel; active ones show as chips next to the button
+    assert(lq.$("#f-panel").hidden, "panel closed by default");
+    lq.$("#f-toggle").click();
+    assert(!lq.$("#f-panel").hidden && lq.$("#f-toggle").getAttribute("aria-expanded") === "true");
+    lq.$("#f-site").value = "ffnet"; lq.$("#f-site").dispatchEvent(new lq.w.Event("change"));
+    assert.deepStrictEqual(lq.$$("#f-chips .f-chip").map(c => c.textContent.replace("✕", "").trim()), ["FanFiction.net"]);
+    assert.strictEqual(lq.text("#f-count"), "1");
+    lq.$("#f-status").value = "removed"; lq.$("#f-status").dispatchEvent(new lq.w.Event("change"));
+    assert(lq.text("#list .no-match").includes("Keine Geschichte passt"), "nothing left → a message with the way back");
+    lq.$$("#f-chips .f-chip")[0].click();
+    assert.strictEqual(lq.$("#f-site").value, "", "chip ✕ removes that filter");
+    lq.$("#list .no-match button").click();
+    assert.strictEqual(lq.$("#f-status").value, "", "\"Show everything\"");
+    assert(lq.$("#f-count").hidden);
+    lq.$("#f-toggle").click();
     const kept = JSON.parse(lq.w.localStorage.getItem("fs-lib-filters"));
     assert.deepStrictEqual([kept.q, kept["f-site"], kept["f-fav"]], ["", "", false], "remembered without filters");
     assert.deepStrictEqual(lq.errors, []);

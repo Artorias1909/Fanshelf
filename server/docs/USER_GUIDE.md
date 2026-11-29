@@ -71,7 +71,7 @@ Nothing is sent to any cloud service. Your library lives in `~/.local/share/fans
    - creates the systemd user service `fanshelf` that runs **directly from this folder** and starts when you
      log in,
    - checks at the end that the right version answers. You should see
-     `✓ Fanshelf 4.6.1 is running:  http://127.0.0.1:7341/`.
+     `✓ Fanshelf 4.8.0 is running:  http://127.0.0.1:7341/`.
 3. Open `http://127.0.0.1:7341/` in your browser. You see an empty library with three getting-started steps.
 
 The service restarts itself when files in the folder change (auto-reload). You only need to run
@@ -318,23 +318,28 @@ Open `http://127.0.0.1:7341/`.
 
 | Element | What it does |
 |---|---|
-| **Fanshelf** logo | Removes every filter and the search (the sort order stays) and goes to the top – from the other pages it opens the library that way |
+| **Fanshelf** logo | Removes every filter and the search (the sort order stays) and goes to the top – from the other pages it opens the library that way. The small dot next to it: green = extension connected, red = not connected (hover for the crawler state; when it's red, a line below the filters says so) |
 | Search box | Searches title, author, fandom and tags as you type |
 | **In text** | Switches to full-text search in all chapters (see 10.4) |
 | Download icon | **Download queue** |
 | Compass icon | **Discover** (section 15) |
 | Chart icon | **Statistics** (section 13) |
-| **Design** | Design (Classic / Arcane / Starlight), theme (light / sepia / dark) and effects, see 10.6 |
-| **Settings** | Crawler, backup, home network, privacy, language, import |
+| Palette icon | **Design** (Classic / Arcane / Starlight), theme (light / sepia / dark) and effects, see 10.6 |
+| Gear icon | **Settings**: crawler, backup, home network, privacy, language, import |
 
 ### 10.2 Filters and sorting
 
-The filter row narrows the list: **All sites**, **All fandoms**, **All authors**, **All series** (or
+Click **Filter** to open the filter panel (it stays open or closed as you left it). Every filter you set appears
+as a chip next to the button – *Naruto ✕*, *favorites only ✕* – and the button shows how many are on; ✕ on a chip
+removes just that one, **Reset all filters** in the panel removes them all (the logo also clears the search). If
+nothing is left to show, the list says so with **Show everything**.
+
+The panel has: **All sites**, **All fandoms**, **All authors**, **All series** (or
 **Only parts of series**), **Any status** (Complete / In progress / Deleted online), **All shelves** (or
 **No shelf**), **Any rating** (★★★★★, 4+, 3+, **Unrated**), **Any reading state** (Unread / Reading / Read /
 Dropped), **favorites only**, **only with new chapters**.
 
-Sort by: **Recently added**, **Recently read**, **Recently updated**, **Title A–Z**, **Author A–Z**,
+Sorting stays next to the Filter button: **Recently added**, **Recently read**, **Recently updated**, **Title A–Z**, **Author A–Z**,
 **Length**, **Series & part**, **My rating**.
 
 The counter shows e.g. *120 of 165 stories · 9,800,000 words*.
@@ -414,6 +419,10 @@ all three themes – **Light**, **Sepia** and **Dark** – so you get nine looks
 ## 11. Reading
 
 Open a story with **Read** on its card.
+
+Above chapter 1 you see the title, author, summary and one line of key facts (fandom, rating, length, status);
+**Details ▾** folds out everything else – source link, language, dates, pairings, tags, characters. Whether
+Details is open is remembered.
 
 - **Navigation:** **← Previous** / **Next →** at the bottom, the chapter list at the top, or the ← → arrow
   keys. **← Library** takes you back.

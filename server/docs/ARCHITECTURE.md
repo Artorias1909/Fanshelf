@@ -6,7 +6,7 @@ For installation and usage see the [User Guide](USER_GUIDE.md), `README.md` (ser
 ## Overview
 
 ```
-┌────────────── Firefox / Chrome ─────────────────┐          ┌──────────── fanshelf.py ────────────┐
+┌────────────── Firefox / Chrome ─────────────────┐          ┌──────── fanshelf.py + core/ ────────┐
 │                                                  │          │  http://127.0.0.1:7341              │
 │  AO3 / FF.net tab          Library tab           │          │                                     │
 │  ┌──────────────┐          ┌──────────────────┐  │          │  HTTP router (ROUTES, @route)       │
@@ -36,7 +36,13 @@ library.
 
 | Path | Contents |
 |---|---|
-| `workspace_python/Fanshelf/fanshelf.py` | HTTP server, routes, auto-reload, startup |
+| `workspace_python/Fanshelf/fanshelf.py` | Startup only (command line, wiring the parts together) |
+| `…/core/http_api.py` | HTTP interface: route table (`@route`), `Handler` with every endpoint, pages, static files, gzip |
+| `…/core/lan_server.py` | Home network access: `LanHandler` (read-only, password, KOReader sync), `LanManager` |
+| `…/core/runtime.py` | Data folder, config/tokens, `Server`, Windows output, auto-reload and Windows supervisor |
+| `…/core/updates.py` | Daily look for a new release on GitHub |
+| `…/core/db_preview.py` | Read before saving: previews (mixin) |
+| `…/core/db_discover.py` / `taste.py` | Discover: taste profile, saved searches / the pure filter and URL logic |
 | `…/core/db.py` | `Library`: stories, chapters, matching, linking, saving |
 | `…/core/db_series.py` | AO3 series (mixin) |
 | `…/core/db_crawl.py` | Due dates and check results for the crawler (mixin) |
@@ -307,7 +313,7 @@ taste profile is internal state `_taste`).
 ### Auto-reload
 
 With `--auto-reload` (that's how the systemd service starts), a thread checks the modification times of
-`fanshelf.py` and `core/*.py` every 3 seconds. If something changed, it releases the port and restarts the
+`fanshelf.py` and `core/*.py` every 3 seconds (`core/runtime.py`). If something changed, it releases the port and restarts the
 process via `os.execv`. Web files don't need this; they are read fresh on every request.
 
 **Windows** has no real `exec`, so there `--auto-reload` turns the process into a small **supervisor**

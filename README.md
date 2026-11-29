@@ -197,7 +197,7 @@ No administrator or root rights are needed anywhere.
    - If Windows shows *“Windows protected your PC”* (SmartScreen, because the file came from the internet),
      click **More info → Run anyway**.
    - A console window shows what happens and ends with
-     `Fanshelf 4.6.1 is running: http://127.0.0.1:7341/`. Your browser opens the library.
+     `Fanshelf 4.8.0 is running: http://127.0.0.1:7341/`. Your browser opens the library.
 4. **Install the browser extension** (Firefox or Chrome) → [section 7](#7-installing-the-browser-extension-firefox-or-chrome).
 
 **What `install.bat` does, in order** (it runs `install.ps1` with PowerShell and keeps the window open):
@@ -236,7 +236,7 @@ cd Fanshelf/server
 ./install.sh
 ```
 
-At the end you see `✓ Fanshelf 4.6.1 is running: http://127.0.0.1:7341/`. Open that address in Firefox or Chrome and
+At the end you see `✓ Fanshelf 4.8.0 is running: http://127.0.0.1:7341/`. Open that address in Firefox or Chrome and
 install the extension ([section 7](#7-installing-the-browser-extension-firefox-or-chrome)).
 
 Needed: `python3` (3.9+), `systemd` (user services) and `curl` (for the final check) – all common desktop

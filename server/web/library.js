@@ -64,24 +64,60 @@
     else el.addEventListener("change", render);
   }
 
-  /** Logo: remove every filter and the search (the sort order stays) and go to the top. */
-  function resetFilters() {
+  /** Logo: remove every filter and the search (the sort order stays) and go to the top.
+   *  keepSearch: only the filters ("Reset all" in the filter panel). */
+  function resetFilters({ keepSearch = false } = {}) {
     for (const id of controls) {
-      if (id === "sort") continue;
+      if (id === "sort" || (keepSearch && id === "q")) continue;
       const el = $(id);
       if (el.type === "checkbox") el.checked = false;
       else el.value = el.tagName === "SELECT" ? (el.options[0] ? el.options[0].value : "") : "";
     }
-    $("f-fulltext").checked = false;
     tagFilter = null;
-    clearTimeout(searchTimer);
-    $("q").dispatchEvent(new Event("input"));            // the web search offer below the field closes too
-    clearTimeout(searchTimer);
+    if (!keepSearch) {
+      $("f-fulltext").checked = false;
+      clearTimeout(searchTimer);
+      $("q").dispatchEvent(new Event("input"));          // the web search offer below the field closes too
+      clearTimeout(searchTimer);
+    }
     const url = new URL(location.href);
-    url.search = "";
+    url.searchParams.delete("author");
     history.replaceState(null, "", url);
     render();
-    window.scrollTo({ top: 0, behavior: "smooth" });
+    if (!keepSearch) window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+  $("f-reset").addEventListener("click", () => resetFilters({ keepSearch: true }));
+
+  // ---------------------------------------------------------------- filter panel + chips of the active filters
+  const FILTERS = ["f-site", "f-fandom", "f-author", "f-series", "f-status", "f-shelf", "f-rating", "f-read", "f-fav", "f-new"];
+  const panel = $("f-panel"), toggle = $("f-toggle");
+  function showPanel(open) {
+    panel.hidden = !open;
+    toggle.setAttribute("aria-expanded", String(open));
+    toggle.classList.toggle("on", open);
+    save("fs-lib-fpanel", open);
+  }
+  toggle.addEventListener("click", () => showPanel(panel.hidden));
+  showPanel(store("fs-lib-fpanel", false));
+
+  /** Active filters as chips next to the button ("Fandom: Naruto ✕"); the button shows how many. */
+  function renderChips() {
+    const chips = [];
+    for (const id of FILTERS) {
+      const el = $(id);
+      if (el.type === "checkbox" ? !el.checked : !el.value || el.value === "__manage") continue;
+      const label = el.type === "checkbox" ? el.parentElement.textContent.trim() : el.options[el.selectedIndex].textContent.trim();
+      chips.push(h("button", { type: "button", class: "chip f-chip", title: t("f.remove"), onclick: () => {
+        if (el.type === "checkbox") el.checked = false; else el.value = "";
+        id === "f-author" ? setAuthorFilter("") : render();
+      } }, label, h("span", { class: "x", "aria-hidden": "true" }, "✕")));
+    }
+    const tag = activeTag();
+    if (tag) chips.push(h("button", { type: "button", class: "chip f-chip", title: t("f.remove"), onclick: () => setTagFilter(null) },
+      tag.value, h("span", { class: "x", "aria-hidden": "true" }, "✕")));
+    $("f-chips").replaceChildren(...chips);
+    $("f-count").hidden = !chips.length;
+    $("f-count").textContent = String(chips.length);
   }
   document.querySelector(".topbar .brand").addEventListener("click", e => {
     if (e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey) return;   // a new tab stays a normal link
@@ -398,6 +434,7 @@
 
   // ---------------------------------------------------------------- display
   function render() {
+    renderChips();
     if ($("f-fulltext").checked) return fulltext();
     const list = filtered();
     authorPanel.render($("f-author").value);
@@ -408,14 +445,18 @@
       applyI18n(empty);
       return $("list").replaceChildren(empty);
     }
+    if (!list.length) {                                  // filters/search leave nothing → say so, offer the way back
+      return $("list").replaceChildren(h("div", { class: "no-match" }, h("p", {}, t("lib.noMatch"),
+        $("q").value.trim() ? h("br") : null, $("q").value.trim() ? t("lib.noMatchWeb") : null),
+        h("button", { type: "button", class: "btn", onclick: () => resetFilters() }, t("lib.noMatchReset"))));
+    }
     $("list").replaceChildren(...list.map(card));
   }
 
   // ---------------------------------------------------------------- queue (extension)
   async function enqueue(items) {
     try {
-      const res = await Ext.call({ type: "enqueue", source: "bulk", bulk: false,
-        items: items.map(({ site, sid, title, author, fandoms, chapters }) => ({ site, sid, title, author, fandoms, chapters })) });
+      const res = await Ext.call({ type: "enqueue", source: "bulk", bulk: false, items: items.map(Ext.item) });
       qstate = res.state;
       if (items.length > 1) toast(t("au.queued", { n: res.added }));
       queuePopover.render();
@@ -452,8 +493,7 @@
       const [st, cfg] = await Promise.all([api("GET", "/api/crawl/status"), api("GET", "/api/settings")]);
       const connected = document.documentElement.dataset.fsExtension ||
         (st.extension_seen && Date.now() / 1000 - st.extension_seen < 15 * 60);
-      $("ext-state").className = "dot " + (connected ? "ok" : "off");
-      $("ext-state").title = connected ? t("crawl.extOk") : t("crawl.noExt");
+      $("ext-state").className = "dot brand-dot " + (connected ? "ok" : "off");
       const parts = [connected ? t("crawl.extOk") : t("crawl.noExt")];
       if (!cfg.crawl_enabled) parts.push(t("crawl.off"));
       else if (st.report && st.report.finished) {
@@ -461,7 +501,10 @@
         if (st.report.paused && st.report.paused.length) parts.push(t("crawl.paused", { sites: st.report.paused.map(x => SITE[x] || x).join(", ") }));
       } else parts.push(t("crawl.never"));
       if (cfg.crawl_enabled && st.due) parts.push(t("crawl.due", { n: st.due }));
+      // the dot next to the logo tells it on hover; a line below only when something needs doing
+      $("ext-state").title = parts.join(" · ");
       $("crawl-state").textContent = parts.join(" · ");
+      $("crawlbar").hidden = !!connected;
     } catch { /* the status line is not critical */ }
   }
   document.addEventListener("fanshelf-extension", loadCrawlState);

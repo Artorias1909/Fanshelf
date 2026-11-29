@@ -16,15 +16,7 @@
   if (!box || !q || FS.readonly) return;
   let seq = 0, showing = null;                // showing: the text the results on screen belong to
 
-  /** A story link or ID → {site, sid}: AO3 works/…, FF.net s/… (also m.fanfiction.net), "ao3:123", "ffn:123". */
-  function storyRef(text) {
-    const s = text.trim();
-    let m = s.match(/archiveofourown\.org\/(?:collections\/[^/]+\/)?works\/(\d+)/i) || s.match(/^ao3[:\s#]*(\d+)$/i);
-    if (m) return { site: "ao3", sid: m[1] };
-    m = s.match(/fanfiction\.net\/s\/(\d+)/i) || s.match(/^(?:ffn|ff\.net|ffnet)[:\s#]*(\d+)$/i);
-    if (m) return { site: "ffnet", sid: m[1] };
-    return null;
-  }
+  const storyRef = Ext.storyRef;
 
   /** The offer line under the search field (no request yet). */
   function offer() {
@@ -40,15 +32,6 @@
       h("span", { class: "muted small" }, t("on.enter"))));
   }
 
-  /** Wait a moment for the extension (it announces itself shortly after the page loads). */
-  function extensionReady() {
-    if (Ext.available()) return Promise.resolve(true);
-    return new Promise(resolve => {
-      const tm = setTimeout(() => resolve(Ext.available()), 10000);
-      Ext.on("ready", () => { clearTimeout(tm); resolve(true); });
-    });
-  }
-
   async function search(pages = 1) {
     const text = q.value.trim();
     if (text.length < 2) return;
@@ -58,7 +41,7 @@
     showing = text;
     box.hidden = false;
     box.replaceChildren(h("div", { class: "on-panel" }, h("p", { class: "muted small" }, h("span", { class: "spin" }), " ", t("on.searching", { q: text }))));
-    if (!(await extensionReady())) { if (my === seq) panel(text, null, t("pv.noExt")); return; }
+    if (!(await Ext.whenReady())) { if (my === seq) panel(text, null, t("pv.noExt")); return; }
     try {
       const specs = [{ site: "ao3", mode: "search", query: text, pages }, { site: "ffnet", mode: "search", keywords: text, pages }];
       const plan = await api("POST", "/api/discover/plan", { specs });
@@ -71,13 +54,8 @@
     }
   }
 
-  const pick = ({ site, sid, title, author, fandoms, chapters }) => ({ site, sid, title, author, fandoms, chapters });
   function card(it, hiddenWhy) {
-    const get = h("button", { class: "btn small primary", onclick: async () => {
-      get.disabled = true;
-      try { await Ext.call({ type: "enqueue", source: "bulk", items: [pick(it)] }); get.textContent = t("dc.queued"); }
-      catch (e) { get.disabled = false; toast(t("err.generic", { e: e.message })); }
-    } }, t("au.get"));
+    const get = PreviewCard.downloadButton(it);
     return PreviewCard.render(it, { kind: "missing", action: get,
       extra: hiddenWhy ? h("div", { class: "muted small dc-why" }, "⊘ " + hiddenWhy) : null });
   }

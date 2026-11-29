@@ -144,30 +144,12 @@
   }
 
   // ---------- read before saving ----------
-  /** Wait for the extension (its bridge pair.js announces itself shortly after the page loads). */
-  function extensionReady(ms = 10000) {
-    if (Ext.available()) return Promise.resolve(true);
-    return new Promise(resolve => {
-      const timer = setTimeout(() => resolve(Ext.available()), ms);
-      Ext.on("ready", () => { clearTimeout(timer); resolve(true); });
-    });
-  }
   /** Let the extension load chapter i (0-based) of the preview from AO3/FF.net. */
   const PREVIEW_EXT = "4.6.0";              // first extension version that knows "preview"
-  let extChecked = null;
   /** Is the extension new enough? (an older one would silently ignore the request) */
-  function extensionNewEnough() {
-    if (!extChecked) {
-      extChecked = Ext.call({ type: "status" }, 10000).then(st => {
-        const a = String((st && st.version) || "0").split(".").map(Number), b = PREVIEW_EXT.split(".").map(Number);
-        for (let k = 0; k < 3; k++) if ((a[k] || 0) !== b[k]) return (a[k] || 0) > b[k];
-        return true;
-      }, () => false);
-    }
-    return extChecked;
-  }
+  const extensionNewEnough = async () => Ext.atLeast(await Ext.version(), PREVIEW_EXT);
   async function loadFromSite(i) {
-    if (!(await extensionReady())) throw new Error(t("pv.noExt"));
+    if (!(await Ext.whenReady())) throw new Error(t("pv.noExt"));
     if (!(await extensionNewEnough())) throw new Error(t("pv.oldExt", { v: PREVIEW_EXT }));
     try {
       return await Ext.call({ type: "preview", site: pv.site, sid: pv.sid, index: i }, 240000);
@@ -281,7 +263,19 @@
           title: t("card.authorTitle", { name: a.name }) }, a.pseud ? `${a.pseud} (${a.name})` : a.name)]),
         Authors.parse(s).length ? "" : (s.author || "")),
       summary,
+      details(s, rows));
+  }
+
+  /** Key facts in one line; the full table folds out under "Details" (open/closed is remembered). */
+  function details(s, rows) {
+    const facts = [s.fandoms.join(", "), s.rating,
+      t("i.sizeVal", { words: fmtNum(s.words), n: s.chapter_count, total: s.chapters_total || "?" }),
+      t("status." + (s.status || "in_progress"))].filter(Boolean).join(" · ");
+    const box = h("details", { class: "r-details", open: store("fs-reader-details", false) },
+      h("summary", {}, h("span", { class: "muted" }, facts), h("span", { class: "r-more" }, t("r.details"))),
       h("dl", {}, rows.filter(r => r[1]).flatMap(([k, v]) => [h("dt", {}, k), h("dd", {}, v)])));
+    box.addEventListener("toggle", () => save("fs-reader-details", box.open));
+    return box;
   }
 
   /** Chapter text as a fragment (images intercepted) – via a <template>, where the browser loads nothing yet. */

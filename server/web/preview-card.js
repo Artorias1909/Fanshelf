@@ -85,5 +85,15 @@ const PreviewCard = (() => {
     return card;
   }
 
-  return { render, rating, chips, workUrl, readUrl };
+  /** "Download" button: puts the work into the extension's queue, then shows "queued". */
+  function downloadButton(it) {
+    const btn = h("button", { class: "btn small primary", onclick: async () => {
+      btn.disabled = true;
+      try { await Ext.call({ type: "enqueue", source: "bulk", items: [Ext.item(it)] }); btn.textContent = t("dc.queued"); }
+      catch (e) { btn.disabled = false; FS.toast(t("err.generic", { e: e.message })); }
+    } }, t("au.get"));
+    return btn;
+  }
+
+  return { render, rating, chips, workUrl, readUrl, downloadButton };
 })();

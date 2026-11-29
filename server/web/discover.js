@@ -29,12 +29,10 @@
     extNew: false,       // extension ≥ 4.4 (FF.net lists, filters, autocomplete); older ones only load AO3 pages
   };
   const NEW_EXT = "4.4.0";
-  const newer = (a, b) => { const x = String(a || "0").split(".").map(Number), y = b.split(".").map(Number);
-    for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); return true; };
   async function checkExtension() {
-    const s = await Ext.call({ type: "status" }, 10000).catch(() => null);
-    st.extNew = !!(s && s.version && newer(s.version, NEW_EXT));
-    $("dc-oldext").hidden = !s || st.extNew;
+    const v = await Ext.version();
+    st.extNew = !!v && Ext.atLeast(v, NEW_EXT);
+    $("dc-oldext").hidden = !Ext.available() || st.extNew;
   }
 
   // ================================================================== library vocabulary (suggestions)
@@ -133,11 +131,8 @@
   let runSeq = 0;
   async function run(specs, { labels = [], searchId = null } = {}) {
     const seq = ++runSeq;                      // only the latest search may show its results
-    if (!Ext.available()) {                    // the extension announces itself shortly after the page loads
-      await new Promise(resolve => { const tm = setTimeout(resolve, 10000); Ext.on("ready", () => { clearTimeout(tm); resolve(); }); });
-      if (seq !== runSeq) return;
-      if (!Ext.available()) { $("dc-noext").hidden = false; return toast(t("dc.noExt")); }
-    }
+    if (!(await Ext.whenReady())) { $("dc-noext").hidden = false; return toast(t("dc.noExt")); }
+    if (seq !== runSeq) return;
     document.querySelectorAll(".dc-go").forEach(b => (b.disabled = true));
     $("dc-results").replaceChildren(); $("dc-hidden-box").hidden = true; $("dc-result-actions").replaceChildren();
     $("dc-status").replaceChildren(h("span", { class: "spin" }), " ", t("dc.searching"));
@@ -183,7 +178,7 @@
     const acts = [];
     if (fresh.length > 1) acts.push(h("button", { class: "btn small", onclick: async e => {
       e.target.disabled = true;
-      try { const q = await Ext.call({ type: "enqueue", source: "bulk", bulk: true, items: fresh.map(x => pick(x.it)) }); toast(t("au.queued", { n: q.added })); }
+      try { const q = await Ext.call({ type: "enqueue", source: "bulk", bulk: true, items: fresh.map(x => Ext.item(x.it)) }); toast(t("au.queued", { n: q.added })); }
       catch (err) { toast(t("err.generic", { e: err.message })); e.target.disabled = false; }
     } }, t("au.allMissing", { n: fresh.length })));
     $("dc-result-actions").replaceChildren(...acts);
@@ -199,15 +194,10 @@
     }
   }
 
-  const pick = ({ site, sid, title, author, fandoms, chapters }) => ({ site, sid, title, author, fandoms, chapters });
 
   /** Result card: preview + "Download" + "not interested"; why it is hidden / how it was found below. */
   function card(it, r, isHidden = false) {
-    const get = h("button", { class: "btn small primary", onclick: async () => {
-      get.disabled = true;
-      try { await Ext.call({ type: "enqueue", source: "bulk", items: [pick(it)] }); get.textContent = t("dc.queued"); }
-      catch (e) { get.disabled = false; toast(t("err.generic", { e: e.message })); }
-    } }, t("au.get"));
+    const get = PreviewCard.downloadButton(it);
     const dismissed = r.hidden.some(([c]) => c === "dismissed");
     const no = h("button", { class: "btn small ghost dc-no", title: dismissed ? t("dc.undismiss") : t("dc.dismiss"),
                              "aria-label": dismissed ? t("dc.undismiss") : t("dc.dismiss"), onclick: async () => {

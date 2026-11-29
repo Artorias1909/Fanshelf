@@ -16,17 +16,7 @@
     return h("div", { class: "new-banner upd-banner " + cls }, ...children);
   }
 
-  async function extVersion() {
-    if (typeof Ext === "undefined") return null;
-    if (!Ext.available()) await new Promise(r => { const tm = setTimeout(r, 10000); Ext.on("ready", () => { clearTimeout(tm); r(); }); });
-    if (!Ext.available()) return null;
-    try { return (await Ext.call({ type: "status" }, 10000)).version || null; } catch { return null; }
-  }
-  const newer = (a, b) => {
-    const x = String(a || "").split(".").map(Number), y = String(b || "").split(".").map(Number);
-    for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0);
-    return false;
-  };
+  const newer = (a, b) => a !== b && Ext.atLeast(a, b);
 
   async function render() {
     try { st = await api("GET", "/api/update"); } catch { return; }      // older server
@@ -50,10 +40,11 @@
     bar.hidden = !out.length;
     settingsInfo();
     if (st.enabled && st.ext_latest && st.ext_latest !== st.ext_dismissed) {
-      const have = await extVersion();
+      const have = await Ext.version();
       if (typeof document === "undefined" || !bar.isConnected) return;
-      if (have && newer(st.ext_latest, have)) {
-        bar.append(notice("upd-ext", h("span", {}, h("b", {}, t("up.extNew", { v: st.ext_latest })), " ", t("up.have", { v: have }), " · ", t("up.extHow")),
+      // an extension that doesn't report its version is older than 4.4 – certainly outdated
+      if (Ext.available() && (!have || newer(st.ext_latest, have))) {
+        bar.append(notice("upd-ext", h("span", {}, h("b", {}, t("up.extNew", { v: st.ext_latest })), " ", t("up.have", { v: have || "< 4.4" }), " · ", t("up.extHow")),
           h("button", { class: "btn small ghost", onclick: async () => {
             await api("POST", "/api/update/dismiss", { version: st.ext_latest, part: "extension" }).catch(() => {}); render();
           } }, t("up.later"))));
