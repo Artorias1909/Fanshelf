@@ -137,7 +137,7 @@ lib.upsert_story(dict(site="ao3", sid="7001", url="https://archiveofourown.org/w
     tC.ui().main.click();
     await ext.bg.queue.whenIdle();
     await sleep(50);
-    clearInterval(rec); clearInterval(recC);
+    clearInterval(recC);   // tab A keeps recording until the button shows "Saved" (see below)
     const hist = histC.map(x => JSON.parse(x));
     // tab C saw: A (FF.net) and B (AO3) running at the same time, C waiting for AO3 at position 1 – with explanation and list
     const peak = hist.find(x => x.head === "Warteschlange · 2 aktiv · 1 wartend" && x.label === "In Warteschlange · Platz 1");
@@ -146,6 +146,8 @@ lib.upsert_story(dict(site="ao3", sid="7001", url="https://archiveofourown.org/w
     assert.strictEqual(peak.subQ, "wartet · Platz 1");
     assert(peak.info.includes("Startet automatisch"));
     await until(() => tA.ui().label === "Gespeichert" && tB.ui().label === "Gespeichert" && tC.ui().label === "Gespeichert", 6000, "all saved");
+    await sleep(20);
+    clearInterval(rec);    // only now: on a slow machine "Done!" → "Saved" can come after the queue is idle
     assert(seqA.some(l => /^Kapitel \d von 3\|[1-9]\d* %$/.test(l)), "progress in the button: " + seqA.join(", "));
     const doneAt = seqA.findIndex(l => l.startsWith("Fertig!"));
     assert(doneAt > 0, "done animation");
