@@ -106,3 +106,56 @@ jobs:
           if ($alive) { throw "Fanshelf still running" }
           if (-not (Test-Path "$env:LOCALAPPDATA\Fanshelf\library.db")) { throw "library was removed" }
           Write-Host "ok"
+
+  # A GitHub release per server version – only after every test above passed, only once per version.
+  # Installed copies look for the latest release once a day (server/core/updates.py) and show a notice.
+  release:
+    name: Release (if the version is new)
+    needs: [server, extension, windows-install]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v6
+      - name: Version and release notes
+        id: v
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          v=$(python3 -c "import re; print(re.search(r'VERSION = \"([^\"]+)\"', open('server/core/__init__.py').read()).group(1))")
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+          if gh release view "v$v" >/dev/null 2>&1; then echo "exists=1" >> "$GITHUB_OUTPUT"; exit 0; fi
+          python3 - "$v" <<'PY'
+          import sys
+          v = sys.argv[1]
+          lines = open("server/CHANGELOG.md", encoding="utf-8").read().splitlines()
+          out, on = [], False
+          for line in lines:
+              if line.startswith("## "):
+                  if on:
+                      break
+                  on = line[3:].startswith(v + " ") or line[3:] == v
+                  if on:
+                      out.append("# " + line[3:])
+                      continue
+              if on:
+                  out.append(line)
+          out += ["", "**Update:** `git pull` in your Fanshelf folder (the server restarts by itself), then sign/build the extension again – see the README."]
+          open("notes.md", "w", encoding="utf-8").write("\n".join(out) + "\n")
+          PY
+      - uses: actions/setup-node@v6
+        if: steps.v.outputs.exists != '1'
+        with:
+          node-version: 22
+      - name: Chrome build (zip)
+        if: steps.v.outputs.exists != '1'
+        working-directory: extension
+        run: npm ci && npm run pack:chrome
+      - name: Create the release
+        if: steps.v.outputs.exists != '1'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "v${{ steps.v.outputs.version }}" --title "Fanshelf ${{ steps.v.outputs.version }}" \
+            --notes-file notes.md --target "$GITHUB_SHA" extension/dist/fanshelf-chrome-*.zip

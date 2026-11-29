@@ -8,6 +8,7 @@ import socket
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import unittest
 import urllib.request
@@ -231,7 +232,8 @@ class ServerTest(unittest.TestCase):
         cls.port = free_port()
         cls.proc = subprocess.Popen([sys.executable, str(ROOT / "fanshelf.py"), "--port", str(cls.port),
                                      "--data-dir", cls.tmp.name, "--quiet"],
-                                    stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+                                    stdout=subprocess.DEVNULL, stderr=subprocess.PIPE,
+                                    env={**os.environ, "FANSHELF_UPDATE_URL": ""})   # tests never ask GitHub
         cls.base = f"http://127.0.0.1:{cls.port}"
         for _ in range(50):
             try:
@@ -362,6 +364,25 @@ class ServerTest(unittest.TestCase):
         story = dict(SAMPLE, sid=sid, title=kw.pop("title", f"Test {sid}"),
                      chapters=[{"title": f"K{i}", "html": f"<p>{t}</p>"} for i, t in enumerate(chapters)], **kw)
         return json.loads(self.req("POST", "/api/stories", story)[1])["id"]
+
+    def test_update_api(self):
+        """Update notice endpoints: switched off by the environment here; notice, dismiss and the setting."""
+        j = lambda *a: json.loads(self.req(*a)[1])  # noqa: E731
+        st = j("GET", "/api/update")
+        self.assertFalse(st["enabled"], "FANSHELF_UPDATE_URL='' switches the check off")
+        self.assertEqual(st["install"], "folder" if not (ROOT / ".git").exists() and not (ROOT.parent / ".git").exists() else "git")
+        self.assertTrue(j("GET", "/api/settings")["update_check"], "on by default")
+        self.assertEqual(j("POST", "/api/update/check")["error"], "disabled")
+        self.assertFalse(st["notice_ack"])
+        self.assertTrue(j("POST", "/api/update/notice", {"enabled": False})["notice_ack"])
+        self.assertFalse(j("GET", "/api/settings")["update_check"])
+        self.assertEqual(self.req("PATCH", "/api/settings", {"update_check": "yes"})[0], 400)
+        j("PATCH", "/api/settings", {"update_check": True})
+        j("POST", "/api/update/dismiss", {"version": "9.9.9"})
+        j("POST", "/api/update/dismiss", {"version": "8.8.8", "part": "extension"})
+        st = j("GET", "/api/update")
+        self.assertEqual((st["dismissed"], st["ext_dismissed"]), ("9.9.9", "8.8.8"))
+        self.assertEqual(self.req("POST", "/api/update/check", {}, token=False)[0], 401)
 
     def test_preview_api(self):
         """Read before saving: the extension stores pages, the reader reads them, saving takes the position over."""
@@ -1133,6 +1154,56 @@ class KosyncTest(unittest.TestCase):
 
 class LibraryUnitTest(unittest.TestCase):
     """Library behaviour without the HTTP server: settings cache, backups without the lock."""
+
+    def test_update_check(self):
+        """core/updates.py against a fake GitHub: latest release, extension version from its manifest, 404, errors."""
+        import base64
+        import http.server
+        from core import updates
+        answers = {}
+
+        class Fake(http.server.BaseHTTPRequestHandler):
+            def do_GET(self):
+                code, body = answers.get(self.path, (404, {"message": "Not Found"}))
+                data = json.dumps(body).encode()
+                self.send_response(code); self.send_header("Content-Type", "application/json"); self.end_headers()
+                self.wfile.write(data)
+
+            def log_message(self, *a):
+                pass
+
+        srv = http.server.HTTPServer(("127.0.0.1", 0), Fake)
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        old = os.environ.get("FANSHELF_UPDATE_URL")
+        os.environ["FANSHELF_UPDATE_URL"] = f"http://127.0.0.1:{srv.server_address[1]}/repos/x/y"
+        try:
+            with temp_dir() as d:
+                lib = Library(f"{d}/lib.db")
+                st = updates.check(lib, "4.7.0")
+                self.assertEqual((st["latest"], st["error"]), (None, None), "no release yet")
+                manifest = base64.b64encode(json.dumps({"version": "4.9.0"}).encode()).decode()
+                answers["/repos/x/y/releases/latest"] = (200, {"tag_name": "v4.10.0", "html_url": "https://example/r", "body": "Neu"})
+                answers["/repos/x/y/contents/extension/manifest.json?ref=v4.10.0"] = (200, {"content": manifest})
+                updates.check(lib, "4.7.0")
+                st = updates.status(lib, "4.7.0", ROOT)
+                self.assertEqual((st["latest"], st["newer"], st["ext_latest"], st["url"]), ("4.10.0", True, "4.9.0", "https://example/r"))
+                self.assertFalse(updates.status(lib, "4.10.0", ROOT)["newer"])
+                self.assertFalse(updates.due(lib), "checked just now")
+                answers["/repos/x/y/releases/latest"] = (500, {})
+                st = updates.check(lib, "4.7.0")
+                self.assertTrue(st["error"])
+                self.assertEqual(st["latest"], "4.10.0", "an error keeps the last known version")
+                lib.update_settings({"update_check": False})
+                self.assertFalse(updates.due(lib))
+                lib.close()
+            self.assertTrue(updates.newer("4.10.0", "4.9.3"))
+            self.assertFalse(updates.newer("x", "4.0.0"))
+        finally:
+            srv.shutdown()
+            if old is None:
+                os.environ.pop("FANSHELF_UPDATE_URL", None)
+            else:
+                os.environ["FANSHELF_UPDATE_URL"] = old
 
     def test_preview_cleanup(self):
         """Previews nobody opened for 14 days disappear; a story that is only linked (crosspost) removes it too."""

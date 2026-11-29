@@ -49,8 +49,9 @@ Fanshelf has two parts that work together:
 - **Read anywhere.** A distraction-free reader with themes, fonts and three designs; EPUB export; an OPDS
   catalog for e-reader apps; reading progress that follows you from the PC to the phone to KOReader – even
   after reading offline.
-- **Everything local, nothing to trust.** The server only listens on your own computer, never contacts the
-  internet itself, needs no account and sends no telemetry. The extension declares *no data collection*.
+- **Everything local, nothing to trust.** The server only listens on your own computer, needs no account and
+  sends no telemetry. Its only contact with the internet is a daily look at GitHub for a new release (you can
+  switch it off). The extension declares *no data collection*.
 - **Nothing to install besides Python.** The server uses only Python's standard library – no packages, no
   database server, no Docker. The whole library is one SQLite file you can copy.
 - **Light on your system.** The server sleeps until you use it; large libraries stay fast thanks to a
@@ -398,14 +399,18 @@ The first time home network access is switched on, Windows asks whether Python m
 - **No administrator or root rights**, no system services, no drivers, no registry entries, no changes to
   `PATH`.
 - **No downloads of other software** and no `pip install` – the server uses Python's standard library only.
-- **No outgoing connections from the server.** It never contacts AO3, FF.net or anything else; all fetching
-  is done by your browser through the extension. No update checks, no telemetry, no analytics.
+- **Almost no outgoing connections from the server.** It never contacts AO3, FF.net or anything else; all fetching
+  is done by your browser through the extension. The one exception: once a day it asks GitHub's API for the
+  latest Fanshelf release (two small GET requests to `api.github.com` – GitHub sees your IP address, nothing about
+  your library is sent) to show a notice when there is a new version. The library explains this once; switch it
+  off under **Settings** → **Privacy** → *Tell me about new versions*. No telemetry, no analytics.
 - **Nothing reachable from the internet.** The library listens on `127.0.0.1` only; the optional home network
   access refuses public addresses.
 
 ### 9.4 While it runs
 
-- **Idle:** the server sleeps until a request arrives; once an hour it checks whether today's backup exists.
+- **Idle:** the server sleeps until a request arrives; once an hour it checks whether today's backup exists and
+  whether the daily look for a new release is due.
 - **When you save or update a story:** your browser loads the chapter pages (just like reading them), the extension
   extracts the text and sends it to `127.0.0.1:7341`, the server cleans the HTML (no scripts) and stores it.
 - **Crawler:** every few minutes the extension asks the server which stories are due, checks them on
@@ -417,6 +422,9 @@ The first time home network access is switched on, Windows asks whether Python m
 
 **Update**
 
+- Fanshelf tells you in the library when a new version is out (**Settings** → **Privacy** → *Tell me about new
+  versions*, on by default; *Check now* checks right away). Every version is a
+  [release on GitHub](https://github.com/Artorias1909/Fanshelf/releases) with its changes.
 - `git pull` in the Fanshelf folder (or download the new ZIP and copy it over the old folder).
 - The running server picks it up within seconds (auto-reload). Run `install.sh` / `install.bat` again only if
   the changelog says so.

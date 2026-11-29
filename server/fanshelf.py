@@ -39,7 +39,7 @@ from urllib.parse import parse_qs, quote, urlparse
 APP_DIR = Path(__file__).resolve().parent
 sys.path.insert(0, str(APP_DIR))
 
-from core import VERSION, backup, opds, security, taste  # noqa: E402
+from core import VERSION, backup, opds, security, taste, updates  # noqa: E402
 from core.db import Library  # noqa: E402
 from core.epub import build_epub, safe_filename  # noqa: E402
 from core.errors import NotFound  # noqa: E402
@@ -715,6 +715,35 @@ class Handler(BaseHTTPRequestHandler):
         self.lib.set_state("extension_seen", time.time())
         self._send(200, {"ok": True})
 
+    # ------------------------------------------------------------------ update notice (core/updates.py)
+    @route("GET", r"/api/update")
+    def update_status(self, query):
+        """Current/latest version, notices to show, how to update (git or folder)."""
+        self._send(200, updates.status(self.lib, VERSION, APP_DIR))
+
+    @route("POST", r"/api/update/check")
+    def update_check(self, query):
+        """Ask GitHub now ("Check now" in the settings) → like GET /api/update."""
+        updates.check(self.lib, VERSION)
+        self._send(200, updates.status(self.lib, VERSION, APP_DIR))
+
+    @route("POST", r"/api/update/dismiss")
+    def update_dismiss(self, query):
+        """Hide the notice for a version ``{version, part: "server"|"extension"}`` (a newer one shows again)."""
+        p = self._json_body()
+        key = "update_ext_dismissed" if p.get("part") == "extension" else "update_dismissed"
+        self.lib.set_state(key, str(p.get("version") or "")[:20])
+        self._send(200, {"ok": True})
+
+    @route("POST", r"/api/update/notice")
+    def update_notice(self, query):
+        """The one-time explanation of the update check was read (``{enabled}`` switches it on/off at the same time)."""
+        p = self._json_body()
+        if isinstance(p.get("enabled"), bool):
+            self.lib.update_settings({"update_check": p["enabled"]})
+        self.lib.set_state("update_notice", time.time())
+        self._send(200, updates.status(self.lib, VERSION, APP_DIR))
+
     @route("POST", r"/api/extension/ping")
     def extension_ping(self, query):
         """Sign of life from the extension; the answer contains the version and settings (e.g. language)."""
@@ -995,6 +1024,7 @@ def main():
     Handler.lib = Library(args.data_dir / "library.db")
     Handler.lib.start_fts_backfill()               # full-text index for existing chapters (once, in the background)
     backup.start_scheduler(Handler.lib)            # daily backup
+    updates.start_scheduler(Handler.lib, VERSION)  # daily look for a newer release (setting update_check)
     LAN = LanManager(cfg["read_token"], args.data_dir)
     LAN.apply(Handler.lib.get_settings())          # home network access, if switched on
     Handler.token = cfg["token"]

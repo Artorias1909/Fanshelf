@@ -78,7 +78,7 @@ add("ao3", "104", 4, status="complete")   # complete, fresh → not due
 lib.conn.execute("UPDATE stories SET last_checked = 0 WHERE sid != '104'"); lib.conn.commit()
 `]);
 const server = spawn(PYTHON, [path.join(SERVER_DIR, "fanshelf.py"), "--port", String(PORT), "--data-dir", dataDir, "--quiet"],
-  { stdio: ["ignore", "ignore", "inherit"] });
+  { stdio: ["ignore", "ignore", "inherit"], env: { ...process.env, FANSHELF_UPDATE_URL: "" } });
 const token = () => JSON.parse(fs.readFileSync(path.join(dataDir, "config.json"), "utf8")).token;
 const api = async (method, p, body) => (await fetch(BASE + p, { method, headers: { "X-Fanshelf-Token": token(), "Content-Type": "application/json" },
   body: body ? JSON.stringify(body) : undefined })).json();

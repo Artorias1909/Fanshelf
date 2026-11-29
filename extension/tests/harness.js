@@ -51,7 +51,7 @@ ${seedPython}
   const port = 7000 + Math.floor(Math.random() * 900);
   const base = `http://127.0.0.1:${port}`;
   const proc = spawn(PYTHON, [path.join(SERVER_DIR, "fanshelf.py"), "--port", String(port), "--data-dir", dataDir, "--quiet"],
-    { stdio: ["ignore", "ignore", "inherit"] });
+    { stdio: ["ignore", "ignore", "inherit"], env: { ...process.env, FANSHELF_UPDATE_URL: "" } });
   for (let i = 0; i < 60; i++) { try { await fetch(base + "/api/health"); break; } catch { await sleep(100); } }
   const token = JSON.parse(fs.readFileSync(path.join(dataDir, "config.json"), "utf8")).token;
   const api = async (method, p, body) => (await fetch(base + p, { method,

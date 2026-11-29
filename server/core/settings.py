@@ -19,6 +19,7 @@ DEFAULTS = {
     "lan_https": False,            # encrypt the home network access (self-signed certificate, see core/security.py)
     "lan_sync": True,              # accept reading progress on the home network: browser reader + KOReader sync
     "reader_remote_images": "click",  # images from other servers in the reader: "click" (on click only) | "allow"
+    "update_check": True,          # once a day ask GitHub whether there is a newer release (see core/updates.py)
 }
 
 
@@ -50,6 +51,7 @@ RULES = {
     "lan_https": _bool,
     "lan_sync": _bool,
     "reader_remote_images": _choice("click", "allow"),
+    "update_check": _bool,
 }
 assert RULES.keys() == DEFAULTS.keys(), "every setting needs a default and a rule"
 

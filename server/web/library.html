@@ -62,6 +62,7 @@
 
 <section id="author-panel" class="author-panel" hidden></section>
 <section id="series-panel" class="series-panel" hidden></section>
+<section id="update-bar" class="update-bar" hidden></section>
 <section id="preview-row" class="pv-row" hidden></section>
 <section id="online-box" class="online-box" hidden></section>
 <main id="list" class="cards"></main>
@@ -117,6 +118,8 @@
     <h3 data-i18n="set.privacy"></h3>
     <label class="field"><span data-i18n="set.remoteImages"></span>
       <select name="reader_remote_images"><option value="click" data-i18n="set.remoteClick"></option><option value="allow" data-i18n="set.remoteAllow"></option></select></label>
+    <label class="chk"><input type="checkbox" name="update_check"> <span data-i18n="set.updateCheck"></span></label>
+    <div id="update-info" class="set-info"></div>
 
     <h3 data-i18n="set.more"></h3>
     <p class="set-links"><a class="btn small" href="/import" data-i18n="set.import"></a> <a class="btn small" href="/discover" data-i18n="dc.open"></a></p>
@@ -161,5 +164,6 @@
 <script src="/static/library.js"></script>
 <script src="/static/previews.js"></script>
 <script src="/static/online-search.js"></script>
+<script src="/static/updates.js"></script>
 </body>
 </html>

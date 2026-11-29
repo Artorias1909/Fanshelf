@@ -371,6 +371,16 @@ All responses are JSON (except pages, static files and EPUB). Errors: `{"error":
 > Reading endpoints need no token because the server only listens on 127.0.0.1 and the host check rejects
 > foreign websites. Without CORS headers, a foreign page cannot read the responses anyway.
 
+### Update notice (`core/updates.py`)
+
+`GET /api/update` → `{enabled, current, latest, newer, url, notes, ext_latest, checked_at, error, dismissed,
+ext_dismissed, notice_ack, install: "git"|"folder", releases}`; `POST /api/update/check` (ask GitHub now),
+`POST /api/update/dismiss {version, part?: "extension"}`, `POST /api/update/notice {enabled?}`. A background thread
+checks once a day while the setting `update_check` is on: `GET api.github.com/repos/Artorias1909/Fanshelf/releases/latest`
+and the release's `extension/manifest.json` (contents API). `FANSHELF_UPDATE_URL` replaces the API address (tests;
+empty = off). Releases are created by CI (job `release` in `tests.yml`) after all tests passed, once per server
+version, with the changelog section as notes and the Chrome zip attached.
+
 ### Writing (token required)
 
 Read before saving (see `core/db_preview.py`): `PUT /api/previews/<site>/<sid>` `{title, author, …, chapter_titles, chapter_count, chapters: [{index, title, html}]}`

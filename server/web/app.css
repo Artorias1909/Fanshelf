@@ -548,3 +548,8 @@ body.previewing #r-save { white-space: nowrap; }
 .on-head { display: flex; align-items: center; gap: .6rem; flex-wrap: wrap; margin-bottom: .4rem; }
 .on-head h3 { margin: 0; font: 600 1rem/1.2 var(--font-display); flex: 1 1 auto; }
 .on-panel details { margin-top: .6rem; }
+/* update notices (updates.js) */
+.update-bar { margin: 1rem 1.4rem 0; }
+.update-bar .upd-banner { margin: 0 0 .5rem; }
+.update-bar .upd-banner span { flex: 1 1 20rem; }
+.update-bar .upd-new { border-color: var(--accent); }

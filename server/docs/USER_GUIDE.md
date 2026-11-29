@@ -728,6 +728,18 @@ systemctl --user start fanshelf
 `%LOCALAPPDATA%\Fanshelf`) with Fanshelf stopped. It works across systems, e.g. from Linux to Windows.
 Then open the library once so the extension connects – confirm the new connection in the popup if asked.
 
+### 17.1 New versions
+
+Once a day Fanshelf asks GitHub whether a new version has been released. If so, a notice in the library says
+*Fanshelf 4.8.0 is out (you have 4.7.0)* with **What's new** and how to update – `git pull` in the Fanshelf folder
+if you installed it with git (the server restarts by itself), otherwise download the new version and replace the
+program files; your library stays where it is. **Later** hides the notice until the next version. A new version of
+the extension is announced the same way (sign it again for Firefox, `npm run build:chrome` + ↻ for Chrome).
+
+Only the list of versions is fetched – GitHub sees your IP address like with any page visit; nothing about your
+library is sent. The first time, the library explains this with **Got it** / **Switch off**. Later: **Settings** →
+**Privacy** → *Tell me about new versions* (on/off) and **Check now**.
+
 ## 18. Language
 
 **Settings** → **Language** → English or Deutsch → **Save**. The library reloads; the button on AO3/FF.net,
