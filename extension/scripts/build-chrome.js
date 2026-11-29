@@ -62,10 +62,15 @@ async function bundleDom(file) {
   });
 }
 
+/** Copy a file or folder; existing files are overwritten in place (works where deleting isn't allowed). */
 function copy(rel) {
   const src = path.join(ROOT, rel), dst = path.join(OUT, rel);
+  if (fs.statSync(src).isDirectory()) {
+    for (const name of fs.readdirSync(src)) copy(path.join(rel, name));
+    return;
+  }
   fs.mkdirSync(path.dirname(dst), { recursive: true });
-  fs.cpSync(src, dst, { recursive: true });
+  fs.writeFileSync(dst, fs.readFileSync(src));
 }
 
 /** Minimal zip writer (deflate) – no extra dependency for packing. */
@@ -104,7 +109,11 @@ function zip(dir, file) {
 }
 
 (async () => {
-  fs.rmSync(OUT, { recursive: true, force: true });
+  try {
+    fs.rmSync(OUT, { recursive: true, force: true });      // a clean build …
+  } catch (e) {
+    console.warn(`Could not clear ${OUT} (${e.code}) – overwriting the files instead.`);   // … or at least a fresh one
+  }
   fs.mkdirSync(OUT, { recursive: true });
   for (const rel of COPY) copy(rel);
   fs.writeFileSync(path.join(OUT, "manifest.json"), JSON.stringify(chromeManifest(), null, 2) + "\n");
