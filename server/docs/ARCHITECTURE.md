@@ -559,6 +559,7 @@ becomes `{__fanshelfError: "message"}`, which `FanshelfMsg.send` / `sendTab` thr
 | `queueClear` / `queueCancel` | content.js, app | `true` |
 | `authorWorks` | app (author profile) | `{items, errors}`; `items` as below; progress via `scanProgress` |
 | `importSource` | app (Import) | `{source, user, items}` or `{items: [], error: "login"\|…}`; sources `ao3-history, ao3-later, ffn-favorites, ffn-follows` |
+| `discover` also accepts AO3's search pages (`/works/search?…`, Discover → Search: spec `{site: "ao3", mode: "search", query}`) | | |
 | `preview` | app (reader) | `{site, sid, index}` → the server's preview state; AO3: the whole work, FF.net: the page of chapter `index` (0-based); one request at a time per site, FF.net ≥ 1.5 s apart; errors as their kind (`login`, `not_found`, `cloudflare`, …) |
 | `discover` | app (Discover), crawler | `{requests: [{url, pages}]}` (older form `{urls, pages}`) → `{items (with seeds = request indexes), errors}`; only AO3 tag/search pages, FF.net fandom lists and FF.net's search, 1–5 pages |
 | `ffnFandom` | app (Discover) | `{sid}` → `{name, url}` – the fandom page of a saved FF.net story (breadcrumb) |

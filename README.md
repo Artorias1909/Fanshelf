@@ -136,6 +136,9 @@ Fanshelf has two parts that work together:
 - Reading position saved per story; **← →** switch chapters; chapters that are new since your last visit are
   marked (**Read from chapter N**).
 - **Bookmarks** with note and quote (🔖, key **B**).
+- **Search AO3 and FF.net from Fanshelf:** one search field for both sites (Discover → Search, or 🌐 next to the
+  library search); results with **📖 Read** and **Download**, your exclusions applied, a pasted link opens the
+  story directly.
 - **Read before saving:** **📖 Read** on suggestions and on an author's other works opens a story straight in the
   reader; chapters load as you go, your place is kept, and **Save to Fanshelf** adds it to the library at that
   place. Opened-but-unsaved stories wait in a **Read, not saved** row for 14 days.

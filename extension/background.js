@@ -281,7 +281,7 @@ async function importSource(msg, sender) {
 
 /** Addresses Discover may load: AO3 tag/search pages, FF.net fandom lists and FF.net's keyword search. */
 const DISCOVER_URL = {
-  ao3: /^https:\/\/archiveofourown\.org\/(tags\/[^?#]+\/works|works)\?/,
+  ao3: /^https:\/\/archiveofourown\.org\/(tags\/[^?#]+\/works|works|works\/search)\?/,
   ffnet: /^https:\/\/www\.fanfiction\.net\/((?:[a-z]+\/[A-Za-z0-9._%-]+|[A-Za-z0-9._%-]+-Crossovers\/\d+\/\d+)\/\?|search\/\?)/,
 };
 const FFN_FANDOM_URL = /^https:\/\/www\.fanfiction\.net\/(?:[a-z]+\/[A-Za-z0-9._%-]+|[A-Za-z0-9._%-]+-Crossovers\/\d+\/\d+)\/$/;

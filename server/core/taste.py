@@ -129,7 +129,16 @@ def normalize_spec(spec):
            "max_words": _int(spec.get("max_words", 0), 0, 10_000_000),
            "complete_only": bool(spec.get("complete_only")),
            "label": str(spec.get("label") or "")[:150]}
-    if site == "ao3":
+    if site == "ao3" and spec.get("mode") == "search":
+        # free text like AO3's search box (title, author, tags, summary) – Fanshelf's "Search" tab
+        query = re.sub(r"\s+", " ", str(spec.get("query") or "")).strip()[:200]
+        if not query:
+            raise InputError("the search needs a search term", "search_no_keywords")
+        out.update({"mode": "search", "query": query,
+                    "complete": spec.get("complete") if spec.get("complete") in ("", "T", "F") else "",
+                    "language": spec.get("language") if re.fullmatch(r"[a-z]{2,3}(-[a-zA-Z]{2,4})?", str(spec.get("language") or "")) else "",
+                    "sort": spec.get("sort") if spec.get("sort") in AO3_SORTS else "_score"})
+    elif site == "ao3":
         out.update({
             "include": _str_list(spec.get("include"), "include", 10),
             "exclude": _str_list(spec.get("exclude"), "exclude", 60),
@@ -387,6 +396,15 @@ def _ffn_rating_param(taste):
 
 def plan(spec, taste):
     """URLs for a (normalized) spec → ``[{"url", "site", "pages"}]``."""
+    if spec["site"] == "ao3" and spec.get("mode") == "search":
+        q = [("work_search[query]", spec["query"]), ("work_search[sort_column]", spec["sort"]),
+             ("work_search[sort_direction]", "desc")]
+        if spec["complete"]:
+            q.append(("work_search[complete]", spec["complete"]))
+        if spec["language"]:
+            q.append(("work_search[language_id]", spec["language"]))
+        q.append(("commit", "Search"))
+        return [{"url": f"{AO3_ORIGIN}/works/search?" + urllib.parse.urlencode(q), "site": "ao3", "pages": spec["pages"]}]
     if spec["site"] == "ao3":
         q = [("work_search[sort_column]", spec["sort"])]
         if spec["include"][1:]:

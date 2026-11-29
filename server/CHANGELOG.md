@@ -3,7 +3,13 @@
 Server (`workspace_python/Fanshelf`) and extension (`workspace_firefox_addons/Fanshelf`) have their own version
 numbers; where possible they are kept in step (server 4.7.0, extension 4.6.0).
 
-## 4.7.0 (server) / 4.6.0 (extension) – Read before saving
+## 4.7.0 (server) / 4.6.0 (extension) – Search online, read before saving
+
+- **Search on AO3 and FF.net from Fanshelf:** new first tab **Search** in Discover – one field, both sites at
+  once (AO3's search box: title, author, tags, summary; FF.net's keyword search), results interleaved by each
+  site's ranking, owned works marked, exclusions applied (hidden ones folded), “More results”. A pasted story
+  link or `ao3:123` / `ffn:123` opens it in the reader directly. 🌐 next to the library's search field searches
+  the same words online. Spec `{site: "ao3", mode: "search", query}`; the extension accepts `/works/search`.
 
 - **📖 Read** on suggestions in Discover and on an author's works under “Available online”: opens the story in
   Fanshelf's reader without saving it. Chapters are loaded when needed (AO3: the whole work at once, FF.net
@@ -14,7 +20,9 @@ numbers; where possible they are kept in step (server 4.7.0, extension 4.6.0).
 - Server: tables `preview_stories`/`preview_chapters`, `/api/previews…`, `core/db_preview.py`; `upsert_story`
   takes the preview's reading position over. Extension: message `preview`, queue option `seed`.
 - Preview cards: header as a flex row (room for the read link).
-- Tests: preview API and clean-up (Python), end-to-end flow for FF.net and AO3 (reader, library row, saving).
+- Tests: preview API and clean-up, AO3 free-text search spec (Python); end-to-end flow for FF.net and AO3
+  (reader, library row, saving) and for the online search.
+- Discover: the status line no longer shows a stray “null”.
 
 ## 4.6.1 (server) / 4.5.0 (extension) – Chrome
 

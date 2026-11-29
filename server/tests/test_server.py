@@ -84,6 +84,18 @@ class SanitizerTest(unittest.TestCase):
 class TasteTest(unittest.TestCase):
     """Taste profile and search specs (core/taste.py) – pure logic."""
 
+    def test_ao3_free_text_search(self):
+        """Discover → Search: AO3's search box (no tag needed), best match first; empty text is refused."""
+        from core import taste as T
+        from core.errors import InputError
+        spec = T.normalize_spec({"site": "ao3", "mode": "search", "query": "  time  travel ", "complete": "T", "pages": 9})
+        self.assertEqual((spec["query"], spec["sort"], spec["pages"]), ("time travel", "_score", 5))
+        url = T.plan(spec, T.normalize_taste({}))[0]["url"]
+        self.assertTrue(url.startswith("https://archiveofourown.org/works/search?work_search%5Bquery%5D=time+travel&"), url)
+        self.assertIn("work_search%5Bcomplete%5D=T", url)
+        with self.assertRaises(InputError):
+            T.normalize_spec({"site": "ao3", "mode": "search", "query": "  "})
+
     def item(self, site="ao3", **preview):
         base = {"rating": "Teen And Up Audiences", "categories": [], "warnings": [], "relationships": [],
                 "characters": [], "genres": [], "summary": [], "words": 20000, "complete": True,

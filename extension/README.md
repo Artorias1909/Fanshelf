@@ -98,7 +98,7 @@ The library also uses the extension for two pages:
 - **Import** (`/import`): reads your AO3 history, “Marked for Later”, your FF.net favorites and follows – with
   your login in the browser. You need to be logged in to AO3 or FF.net; for the AO3 history, it must be
   enabled in your AO3 preferences.
-- **Discover** (`/discover`): loads AO3 tag pages, FF.net fandom lists and FF.net's keyword search (only these
+- **Discover** (`/discover`): loads AO3 tag and search pages, FF.net fandom lists and FF.net's keyword search (only these
   addresses are accepted, 1–5 pages), FF.net's filter choices for a fandom and AO3's tag autocomplete. Saved
   searches with “report” are checked by the crawler – one per run – and new stories give a notification.
 

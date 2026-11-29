@@ -541,3 +541,10 @@ body.previewing #r-save { white-space: nowrap; }
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .pv-item a.pv-title:hover { color: var(--accent); }
 .pv-item .pv-acts { display: flex; gap: .3rem; margin-top: .4rem; }
+/* Discover → Search */
+.dc-search { display: flex; gap: .6rem; align-items: center; flex-wrap: wrap; }
+.dc-search #sr-q { flex: 1 1 22rem; font-size: 1.05rem; padding: .55em .75em; }
+.online-row.have { opacity: .75; }
+.dc-have { white-space: nowrap; }
+.searchwrap #q-online { padding: .35rem; }
+.sr-hint { margin: .5rem .2rem 0; }

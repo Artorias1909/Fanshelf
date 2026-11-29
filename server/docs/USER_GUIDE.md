@@ -499,8 +499,26 @@ The reading state is **never downgraded** – a story you marked as *Read* stays
 
 ## 15. Discover: suggestions for you
 
-Open the compass icon in the library (or `/discover`). The page has five tabs. Whatever you already have is
-always left out, and your **exclusions** (15.5) apply to every list.
+Open the compass icon in the library (or `/discover`). The page has six tabs. Whatever you already have is
+left out of the suggestions (the search shows it, marked), and your **exclusions** (15.5) apply to every list.
+
+### 15.0 Search
+
+The first tab is a plain search, like a search engine for fanfiction: type a title, an author or a few words and
+press **Search**. Fanshelf asks **AO3** (title, author, tags, summary – best match first) and **FF.net** (title,
+summary) at the same time and shows the results mixed: the best of each site first. Choose **AO3 + FF.net**,
+only one site, and complete/in progress next to the field; **More results** loads the next page of each site.
+
+- Every result has **📖 Read** (read it without saving, see 11.1) and **Download**.
+- Stories you already have are listed with **✓ in your library**.
+- Your exclusions apply here too; what they hide is listed under *N hidden* below the results.
+- Paste a **link** to a story (AO3 or FF.net) – or type `ao3:12345` / `ffn:12345` – and it opens right away in
+  the reader.
+- From the library: type in the search field and click the 🌐 globe next to it – the same words are searched
+  online.
+
+FF.net's search can't search by author; for an author's stories open their profile in the library or their
+page on the site.
 
 ### 15.1 Quick start
 

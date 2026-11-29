@@ -69,6 +69,11 @@ function page(url) {
       return { status: 200, body: `<html><body><div id="main"><h2 class="heading">1 - 2 of 2 Readings</h2><ol class="reading work index group">
         ${blurb(7001, "Quills Erstes", "quill", 4, viewed("15 Nov 2026"))}${blurb(8001, "Aus dem Verlauf", "leser2", 2, viewed("10 Nov 2026"))}</ol></div></body></html>` };
     }
+    // AO3 free-text search (Discover → Search): one new work, one already saved (7001)
+    if (u.pathname === "/works/search") {
+      return { status: 200, body: authorPage([blurb(9301, "Drachenfeuer", "sucher", 2), blurb(7001, "Quills Erstes", "quill", 4),
+        blurb(9302, "Drachen Slash", "sucher", 2, `<ul class="required-tags"><li><span class="category" title="M/M"></span></li></ul>`)], null, 3) };
+    }
     // AO3 tag page for "Discover"
     if (u.pathname === "/tags/Time%20Travel/works") {
       const ex = (cat, rels) => `<ul class="required-tags"><li><span class="rating" title="Teen And Up Audiences"></span></li><li><span class="category" title="${cat}"></span></li></ul>
@@ -103,6 +108,11 @@ function page(url) {
     if (m && m[1] === "556") return { status: 200, body: ffnPage(556, +m[2], 2, "Ffn Neu", "Ffn-Writer") };
     if (/^\/s\/(555|600|601)\/1\/$/.test(u.pathname)) {
       return { status: 200, body: `<html><body><div id="pre_story_links"><a href="/book/">Books</a> » <a href="/book/Harry-Potter/">Harry Potter</a></div></body></html>` };
+    }
+    if (u.pathname === "/search/") {
+      const z = (sid, title) => `<div class="z-list"><a class="stitle" href="/s/${sid}/1/X">${title}</a> by <a href="/u/9/x">x</a>
+        <div class="z-indent z-padtop">Dragons<div class="z-padtop2 xgray">Harry Potter - Rated: T - English - Chapters: 3 - Words: 9,000 - Published: <span data-xutime='1600000000'>x</span></div></div></div>`;
+      return { status: 200, body: `<html><head><title>FanFiction Search</title></head><body>${z(7301, "Drache Ffn Eins")}${z(7302, "Drache Ffn Zwei")}</body></html>` };
     }
     if (u.pathname === "/book/Harry-Potter/") {
       const z = (sid, title, gray, summary) => `<div class="z-list"><a class="stitle" href="/s/${sid}/1/X">${title}</a> by <a href="/u/9/x">x</a>
@@ -602,6 +612,36 @@ lib.upsert_story(dict(site="ao3", sid="7001", url="https://archiveofourown.org/w
     assert.strictEqual((await fetch(`${server.base}/static/fonts/.hidden.woff2`)).status, 404, "no dot files");
     assert.strictEqual((await fetch(`${server.base}/static/sub/app.css`)).status, 404, "only the fonts subfolder");
     console.log("✓ Designs: picker (classic/arcane/starlight), theme + effects, remembered, reader Aa menu, fonts served");
+
+    // ================= 16b) online search: AO3 + FF.net at once, links open the reader =================
+    const lq = await ext.openLibrary("/");
+    lq.$("#q").value = "Drachen"; lq.$("#q").dispatchEvent(new lq.w.Event("input"));
+    assert.strictEqual(lq.$("#q-online").getAttribute("href"), "/discover?q=Drachen", "🌐 takes the library search along");
+    await until(() => lq.text("#count"), 4000, "library loaded");
+    await sleep(300);
+    lq.close();
+    const sr = await ext.openLibrary("/discover?q=Drachen");
+    await until(() => sr.text("#dc-status").includes("gefunden"), 8000, "search ran: " + sr.text("#dc-status"));
+    assert(log.some(e => e.url.startsWith(`${AO3}/works/search?work_search%5Bquery%5D=Drachen`)), "AO3 search address");
+    assert(log.some(e => e.url.startsWith(`${FFN}/search/?ready=1&keywords=Drachen&type=story`)), "FF.net search address");
+    await until(() => sr.$$("#dc-results .online-title").length >= 4, 4000, "results: " + sr.text("#dc-status") + " | " + sr.text("#dc-results"));
+    const titles = sr.$$("#dc-results .online-title").map(a => a.textContent);
+    assert.deepStrictEqual(titles, ["Drachenfeuer", "Drache Ffn Eins", "Quills Erstes", "Drache Ffn Zwei"], "each site's best first, interleaved");
+    const owned = sr.$$("#dc-results .online-card").find(c => c.textContent.includes("Quills Erstes"));
+    assert(owned.textContent.includes("in deiner Bibliothek") && !owned.querySelector(".oc-head button.primary"), "owned works shown as such");
+    assert.strictEqual(sr.$$("#dc-results .oc-read")[1].getAttribute("href"), "/read?site=ffnet&sid=7301");
+    assert(sr.text("#dc-hidden-sum").includes("1"), "slash hidden by the exclusions: " + sr.text("#dc-hidden-sum"));
+    // a link opens the reader right away
+    const opened = [];
+    sr.w.open = u => { opened.push(u); return null; };
+    sr.$("#sr-q").value = "https://www.fanfiction.net/s/7201/1/Vorschau";
+    sr.$("#sr-form").dispatchEvent(new sr.w.Event("submit", { cancelable: true }));
+    sr.$("#sr-q").value = "ao3:9201";
+    sr.$("#sr-form").dispatchEvent(new sr.w.Event("submit", { cancelable: true }));
+    assert.deepStrictEqual(opened, ["/read?site=ffnet&sid=7201", "/read?site=ao3&sid=9201"]);
+    assert.deepStrictEqual(sr.errors, []);
+    sr.close();
+    console.log("✓ Online search: AO3 + FF.net at once, interleaved, owned works marked, exclusions apply, links open the reader, 🌐 from the library");
 
     // ================= 17) read before saving (preview) =================
     const ffnLog = () => log.map(e => e.url).filter(u => u.includes("/s/7201/"));
