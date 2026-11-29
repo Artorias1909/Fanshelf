@@ -1,0 +1,634 @@
+# Fanshelf – Architecture
+
+This document describes how Fanshelf is built, how the parts talk to each other and where to find what.
+For installation and usage see the [User Guide](USER_GUIDE.md), `README.md` (server) and the extension's README.
+
+## Overview
+
+```
+┌──────────────────── Firefox ────────────────────┐          ┌──────────── fanshelf.py ────────────┐
+│                                                  │          │  http://127.0.0.1:7341              │
+│  AO3 / FF.net tab          Library tab           │          │                                     │
+│  ┌──────────────┐          ┌──────────────────┐  │          │  HTTP router (ROUTES, @route)       │
+│  │ content.js   │          │ library.html/js  │  │  JSON +  │    │                                │
+│  │ button-ui.js │          │ reader.html/js   │◄─┼──token──►│  Library (core/db.py)               │
+│  └──────┬───────┘          └────────┬─────────┘  │          │    ├ db_series   ├ db_crawl         │
+│         │ runtime messages          │ postMessage│          │    └ db_maintenance                 │
+│         │                  ┌────────┴─────────┐  │          │  match · fandoms · sanitize · epub  │
+│         │                  │ pair.js          │  │          │                                     │
+│         ▼                  └────────┬─────────┘  │          │  SQLite: library.db (WAL)           │
+│  ┌──────────────────────────────────┴─────────┐  │          └─────────────────────────────────────┘
+│  │ background.js  (persistent)                │──┼── fetch + token ──►
+│  │  ├ lib/queue.js    download queue          │  │
+│  │  ├ lib/crawler.js  check for new chapters  │  │
+│  │  ├ lib/cfrecover.js  Cloudflare restart    │  │
+│  │  └ lib/parsers.js  read AO3/FF.net         │  │
+│  └────────────────────────────────────────────┘  │
+└──────────────────────────────────────────────────┘
+```
+
+**Core idea:** pages from AO3 and FanFiction.net are always loaded by Firefox, never by the server. Only then
+do cookies (AO3 login) and FF.net's Cloudflare clearance apply. The server stores, sanitizes, decides what
+the crawler should check, and serves the interface. It has no dependencies besides the Python standard
+library.
+
+## Folders
+
+| Path | Contents |
+|---|---|
+| `workspace_python/Fanshelf/fanshelf.py` | HTTP server, routes, auto-reload, startup |
+| `…/core/db.py` | `Library`: stories, chapters, matching, linking, saving |
+| `…/core/db_series.py` | AO3 series (mixin) |
+| `…/core/db_crawl.py` | Due dates and check results for the crawler (mixin) |
+| `…/core/db_maintenance.py` | Backups and cleanups at startup (mixin) |
+| `…/core/schema.py` | Tables, migrations, indexes |
+| `…/core/settings.py` | Defaults and validation rules for settings |
+| `…/core/match.py` | Crosspost detection AO3 ↔ FF.net |
+| `…/core/fandoms.py` | Unify fandom names |
+| `…/core/sanitize.py` | Allow-list HTML sanitizer → XHTML |
+| `…/core/epub.py` | EPUB 3 export |
+| `…/core/db_stats.py` | Disk usage and words read for the statistics page (mixin) |
+| `…/core/db_user.py` | Shelves, bookmarks, applying imports (mixin) |
+| `…/core/db_search.py` | Full-text search: FTS5 index, background build, LIKE fallback (mixin) |
+| `…/core/backup.py` | Daily backups with rotation |
+| `…/core/opds.py` | OPDS catalog for e-readers |
+| `…/core/security.py` | File permissions, private networks, TLS certificate |
+| `…/core/kosync.py` | KOReader sync helpers: document hash, XPointer/CFI/percentage ↔ chapter + position |
+| `…/core/db_sync.py` | Reading progress from devices, conflict handling (mixin) |
+| `…/docs/USER_GUIDE.md` | Step-by-step user guide |
+| `…/docs/SECURITY.md` | Security concept: attackers, protections, residual risks |
+| `…/docs/DISTRIBUTION.md` | What a public release would need |
+| `…/core/errors.py` | `NotFound` → HTTP 404 |
+| `…/web/` | Interface (HTML/CSS/JS, no build step) |
+| `…/tests/` | Python tests (`unittest`) and `test_authors.js` |
+| `…/tools/bench.py` | Performance measurement with a synthetic library |
+| `workspace_firefox_addons/Fanshelf/background.js` | Background script: server connection, messages, tabs |
+| `…/lib/queue.js` | Download queue |
+| `…/lib/crawler.js` | Crawler |
+| `…/lib/cfrecover.js` | Cloudflare recovery (background tab, asking the user) |
+| `…/lib/parsers.js` | Parsers and downloaders for AO3 and FF.net |
+| `…/lib/button-ui.js` | Floating button (Shadow DOM) |
+| `…/lib/i18n.js` | Extension strings (de/en) |
+| `…/content.js` | Widget on AO3/FF.net (story, author and series pages) |
+| `…/pair.js` | Auto-pairing and bridge to the library |
+| `…/popup/` | Extension popup |
+| `…/tests/` | Parser, crawler and end-to-end tests (jsdom + real server) |
+
+## Server
+
+### Requests
+
+Every request goes through `Handler._dispatch`:
+
+1. **Host check:** only `127.0.0.1:<port>`, `localhost:<port>` and `[::1]:<port>` are allowed. This protects
+   against DNS rebinding. Anything else gets 403.
+2. **Find the route** in `ROUTES` (filled by `@route(method, pattern)`). Groups in the pattern are passed as
+   arguments, digits as `int`.
+3. **Token:** for everything except GET, `X-Fanshelf-Token` must match (constant-time comparison), otherwise 401.
+4. **Map errors:** `ValueError`/`TypeError` → 400, `NotFound` → 404, anything else → 500 (logged; details are
+   not sent to the client). Errors a user can run into carry a stable code (`InputError`/`NotFound` with
+   `code`, e.g. `shelf_exists`, `chapter_not_found`, `search_too_short`); the response is
+   `{"error": "…", "code": "…"}` and `FS.api` shows the translated text `err.<code>` from `i18n.js`.
+
+Responses carry `Cache-Control: no-store`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`
+and `Cross-Origin-Resource-Policy: same-origin` by default. Text responses over 4 KB (JSON, HTML, JS, CSS, OPDS)
+are gzip-compressed when the client sends `Accept-Encoding: gzip` (`Vary: Accept-Encoding`) – this mostly helps
+phones and e-readers on Wi-Fi, where `/api/stories` is the largest transfer. HTML pages get a strict CSP (`script-src 'self'`).
+Static files have an ETag (modification time + size): the browser asks and gets 304 if nothing changed.
+
+### Database
+
+One SQLite file (`library.db`) with WAL journal, `synchronous=NORMAL` and foreign keys. There is one shared
+connection, protected by a `threading.Lock`.
+
+**Settings cache:** `get_settings()` is called on almost every request (language, LAN checks …). The result is
+kept in memory and reset by `update_settings()`; callers get a copy.
+
+**Convention:** public methods of `Library` take the lock themselves. Methods starting with `_` expect the
+caller to hold it already. That way `upsert_story` can run several steps in one transaction.
+
+Tables and JSON columns are described in `core/schema.py`. In short:
+
+| Table | Purpose |
+|---|---|
+| `stories` | Metadata, reading progress, crawler state. `(site, sid)` = primary source |
+| `chapters` | Chapter texts (sanitized XHTML), `(story_id, idx)` |
+| `aliases` | Further sources of the same story (crossposts) |
+| `series` / `story_series` | AO3 series and membership with part number |
+| `settings` | Settings (JSON); internal state with `_` prefix |
+| `shelves` / `shelf_stories` | Your own shelves and membership (a story can be on several) |
+| `bookmarks` | Bookmarks: chapter, position, note, quote |
+| `chapters_fts` | Full-text index (FTS5, *contentless*, row ID = the chapter's `rowid`) |
+| `kosync_docs` | Document hashes of served EPUBs → story, with the chapter count of that EPUB version |
+| `kosync_progress` | Last position per document hash, exactly as the device reported it |
+
+User columns in `stories`: `my_rating` (1–5), `my_note`, `removed_at` (since when deleted online),
+`progress_at` / `progress_device` (when and where the reading progress was last set).
+
+New columns are added through `MIGRATIONS` in `schema.py` (`ALTER TABLE … ADD COLUMN`, only if missing).
+
+### Maintenance at startup
+
+After the schema, `Library.__init__` runs these idempotent steps (`db_maintenance.py`):
+
+- **Series from tags:** old entries with “Part N of NAME” in their tags are created as a series with the
+  placeholder ID `name:<slug>`. The crawler later replaces the placeholder with the real AO3 series.
+- **Unify fandoms:** fandom names are reduced to the main name (see below). Before the first change a backup
+  `library.db.before-fandom-cleanup.bak` is created. The original tag stays in `tags.fandom_tags` and remains
+  searchable.
+
+### Saving (`upsert_story`)
+
+1. **Determine the target** (`_find_target`): same primary source → update; same source as alias → update the
+   linked story; `merge_into` given → merge into that story.
+2. **The longer version wins:** if the story comes from a *different* source than the stored primary source,
+   the chapter count decides. If the new version is shorter, it is only linked as an alias and nothing is
+   overwritten (`kept: true`). Otherwise it becomes the primary source (`_switch_primary`) and the old one
+   becomes an alias.
+3. HTML sanitizing (`sanitize_html`) and fandom unification run *before* the transaction because they are
+   expensive. Chapters are replaced completely. Reading progress, favorite and reading state stay; progress
+   points at most to the last chapter.
+4. AO3 series are stored too if they are in the body.
+
+Returns `{id, created, chapter_count, new_chapters}`, plus `kept, kept_site` where applicable.
+
+### Crosspost detection (`match.py`)
+
+`classify(page, story)` compares a page with a stored story:
+
+- **strong:** titles nearly equal (ratio ≥ 0.9 after normalization) **and** same author → link automatically
+- **weak:** titles nearly equal and fandoms overlap, but a different author → the button asks (“Same story”)
+
+Before the expensive `SequenceMatcher.ratio()`, `_similar` checks three cheap upper bounds (length ratio,
+`real_quick_ratio`, `quick_ratio`). In large libraries almost all pairs drop out early.
+
+### Fandoms (`fandoms.py`)
+
+`canonical(name)` strips AO3 additions: creator (“ - J. K. Rowling”), “& Related Fandoms”, “All Media Types”,
+trailing parentheses (“(TV)”, “(2005)”) and, for multilingual tags (“A | B”), everything except the last name.
+If the library already has a spelling, that one is used (`_fandom_spelling`, case-insensitive).
+
+### Crawler due dates (`db_crawl.py`)
+
+The server decides **what** is checked; the extension carries it out.
+
+| Status | Interval |
+|---|---|
+| in progress | `crawl_interval_min` (default 60 min) |
+| in progress, last update older than `crawl_stale_days` (365) | at most daily |
+| complete | `crawl_complete_days` (7 days; 0 = never) |
+| deleted online | weekly |
+| AO3 without series info | once, immediately |
+
+`crawl_queue` returns the due stories, longest unchecked first. Series pages are reloaded at most every
+7 days (`SERIES_MAX_AGE`).
+
+### Deleted-online watch
+
+If the crawler reports “not found” (`error: "not_found"`, i.e. 404 or FF.net “Story Not Found”), `mark_checked`
+sets `removed_at` (once; the first date stays). Every successful check clears it again; other errors (login
+required, unreadable) change nothing. Stories deleted online are checked only weekly. In the library they
+carry a red badge and can be filtered.
+
+### Full-text search (`db_search.py`)
+
+- **FTS5, contentless:** the index stores no text of its own (the database only grows by the index). It is
+  maintained in `upsert_story` (old entries out, new in) and `delete_story`. The plain text is produced before
+  the transaction (`html_to_text`) because that is expensive.
+- **Building for existing libraries:** `start_fts_backfill` runs in the background at startup in batches of
+  50 chapters and releases the lock in between. Afterwards `_fts_complete` is set in `settings`.
+- **Query:** search text → terms (words, “phrases”) → `"a" AND "b"`; sorted by `rank`. `search` cuts the
+  snippet around the match from the chapter text (`{before, match, after}`, plain text).
+- **Fallback:** without FTS5 (SQLite < 3.43 or no module) or while the index is being built, `search` uses LIKE
+  and then checks that the terms appear in the visible text (not just in the markup).
+
+### Backups (`backup.py`)
+
+A thread checks hourly whether `backups/library-YYYY-MM-DD.db` exists for today and creates it otherwise
+(SQLite backup API, first into a `.tmp` file, then renamed). The copy is read through a separate read-only
+connection in one step – in WAL mode a consistent snapshot that does not take the library lock, so the server
+keeps answering while a large library is backed up. `backup_keep` copies are kept.
+`POST /api/backup` backs up immediately. Restore: stop the server, copy the backup to `library.db`, start.
+
+### OPDS and read access on the home network
+
+`core/opds.py` produces Atom feeds (OPDS 1.2): start menu, lists (new, unread, reading, favorites, all),
+shelves, fandoms, search (OpenSearch). Every entry links the EPUB file.
+
+The normal server stays on `127.0.0.1`. For e-readers and phones, `LanManager` starts a **second** server on
+`0.0.0.0:<lan_port>` with `LanHandler` when `lan_enabled` is set:
+
+- only requests from **private networks** (`security.is_private_client`: RFC 1918, ULA, link-local, loopback;
+  not carrier-grade NAT 100.64/10),
+- optional **HTTPS** (`lan_https`): certificate via `openssl` in `<data folder>/tls/`, TLS ≥ 1.2; the handshake
+  runs in the handler thread (a slow client doesn't block the others),
+- only **GET**, only routes from `LAN_SAFE` (pages, reading, EPUB, OPDS, search – nothing that changes data,
+  and not `/api/lan`),
+- always **HTTP Basic Auth**: any user name, password = `read_token` from `config.json` (its own token,
+  separate from the write token),
+- pages get **no write token** but `<meta name="fs-readonly">`; the interface then hides everything with
+  `.needs-write`, and the reader doesn't save progress.
+
+With `lan_sync` (default on) the home network server additionally accepts **reading progress** – and nothing
+else: `POST /api/stories/<id>/progress` from the reader, and the KOReader sync endpoints (next section).
+
+Switching it on and off takes effect immediately (no restart). Without `lan_https` the connection is
+unencrypted – meant for your own Wi-Fi. The full security concept is in `SECURITY.md`.
+
+### Reading progress across devices (`kosync.py`, `db_sync.py`)
+
+KOReader's progress-sync protocol (also spoken by Readest, Koodo Reader, Everbound) runs on the home network
+server when `lan_sync` is on. Paths work at the root and with a `/kosync` prefix:
+
+| Method | Path | Behavior |
+|---|---|---|
+| GET | `/healthcheck` | `{state:"OK"}`, no login |
+| POST | `/users/create` | always 402 (“use Login”) – the account is fixed |
+| GET | `/users/auth` | `{authorized:"OK"}` |
+| PUT | `/syncs/progress` | `{document, progress, percentage, device, device_id}` → `{document, timestamp}` |
+| GET | `/syncs/progress/<document>` | last position or `{}` |
+
+Login: headers `x-auth-user` (any) and `x-auth-key` = MD5 of the home network password (`read_token`) – that
+is what KOReader sends; Basic Auth works too. Wrong key → 401 `{code: 2001}`; sync off → 404.
+
+**Recognizing the book:** `story_epub` builds the EPUB deterministically (zip and `dcterms:modified` timestamps
+come from `fetched_at`), so the same version of a story is byte-identical. Every served EPUB is registered in
+`kosync_docs` with KOReader's *partial MD5* (1 KiB samples at offsets 0, 1024, 4096, …, 1024·4¹⁰) and the MD5
+of its file names (KOReader's “Filename” method), plus the chapter count of that version.
+
+**Converting positions** (spine = title page, then chapters → chapter *i* is `DocFragment[i+2]`):
+
+- device → Fanshelf: chapter from the XPointer's `DocFragment[n]` or from an EPUB-CFI (`/6/2n`); position
+  within the chapter by walking the XPointer path through the chapter's element tree (text characters before
+  the element / all characters); if the path doesn't fit, from the percentage (weighted by words per chapter).
+- Fanshelf → device: XPointer to the innermost block element (paragraph, heading …) where the position falls,
+  e.g. `/body/DocFragment[7]/body/div/p[23]`, plus the percentage. Step names follow crengine: `tag[n]` only
+  when there are several siblings with that tag.
+
+**Conflicts – last read wins:** every progress change (reader `PATCH`, `…/progress`, device `PUT`) sets
+`progress_at` and `progress_device`. `kosync_get` returns the device's own raw report as long as Fanshelf has
+nothing newer; otherwise Fanshelf's position, converted. If the device's EPUB has fewer chapters than the story
+now, the position is clamped to its end. A device report at the end of a complete story marks it read; an
+unread story becomes “reading”.
+
+**Reader:** remembers the position last seen in this browser (`localStorage` `fs-pos-<id>`). If the server's
+position differs when opening, it shows “Continued on {device} …” with a jump back; if the last progress came
+from another device and there's no local record, it just says where it was last read.
+
+### Auto-reload
+
+With `--auto-reload` (that's how the systemd service starts), a thread checks the modification times of
+`fanshelf.py` and `core/*.py` every 3 seconds. If something changed, it releases the port and restarts the
+process via `os.execv`. Web files don't need this; they are read fresh on every request.
+
+## HTTP API
+
+All responses are JSON (except pages, static files and EPUB). Errors: `{"error": "…"}`.
+**Token** = header `X-Fanshelf-Token` required.
+
+### Pages and files
+
+| Method | Path | Description |
+|---|---|---|
+| GET | `/` | Library (token and language are inserted) |
+| GET | `/read?id=N` | Reader |
+| GET | `/stats` | Statistics |
+| GET | `/import` | Import your own lists (needs the extension) |
+| GET | `/discover` | Discover (needs the extension) |
+| GET | `/opds[/…]` | OPDS catalog (see above) |
+| GET | `/static/<file>` | CSS/JS/icons with ETag |
+
+### Reading (no token)
+
+| Method | Path | Response |
+|---|---|---|
+| GET | `/api/health` | `{ok, app:"fanshelf", version, language}` |
+| GET | `/api/settings` | all settings |
+| GET | `/api/stories` | list of all stories without chapter texts, with `series`, `aliases`, `shelves` (shelf IDs) |
+| GET | `/api/stories/<id>` | one story with `chapters: [{index, title}]` and series navigation; 404 |
+| GET | `/api/stories/<id>/chapters/<i>` | `{index, title, html}`; 404 |
+| GET | `/api/stories/<id>/epub` | EPUB file “Author - Title.epub”; 404 |
+| GET | `/api/series` | `[{id, name, total, saved, complete, fetched_at, works:[{sid, title, part, story_id}]}]` |
+| GET | `/api/lookup?site=&sid=[&title=&author=&fandom=…]` | saved: `{exists:true, via:"exact"\|"alias", id, site, sid, title, chapter_count, …}`; otherwise `{exists:false, match}` with `match = {type:"strong"\|"weak", id, title, author, site, …}` or `null` (matching only with `title`) |
+| GET | `/api/stats` | `{db_bytes, wal_bytes, backup_bytes, backups, text_bytes, chapters, words_read, chapters_read, largest:[{id, title, bytes, chapters}], data_dir}` |
+| GET | `/api/search?q=&limit=60` | `{mode:"fts"\|"like", building, terms, results:[{story_id, title, author, chapter, chapter_title, snippet:{before, match, after}}]}`; 400 if the term is too short |
+| GET | `/api/shelves` | `[{id, name, count}]` |
+| GET | `/api/stories/<id>/bookmarks` | the story's bookmarks `[{id, chapter, pos, note, quote, created_at}]` |
+| GET | `/api/bookmarks` | all bookmarks, newest first, with `title` |
+| GET | `/api/backups` | `{dir, backups:[{name, date, bytes}]}` |
+| GET | `/api/lan` (**token**) | `{enabled, running, port, https, fingerprint, error, user, password, urls, opds, sync, sync_enabled, devices:[{device, last}]}` |
+| GET | `/api/crawl/queue?limit=40` | `{total_due, items:[…], series_fetched:{id: ts}, series_max_age}` (limit 1–500) |
+| GET | `/api/crawl/status` | `{report, extension_seen, due}` |
+
+> Reading endpoints need no token because the server only listens on 127.0.0.1 and the host check rejects
+> foreign websites. Without CORS headers, a foreign page cannot read the responses anyway.
+
+### Writing (token required)
+
+| Method | Path | Body → response |
+|---|---|---|
+| POST | `/api/stories` | story object from `parsers.js` (`site, sid, url, title, author, fandoms, chapters:[{title, html}], series?, series_info?, merge_into?, …`) → `{id, created, chapter_count, new_chapters[, kept, kept_site]}`; 400 without chapters / with invalid ID |
+| PATCH | `/api/stories/<id>` | `{favorite?, read_state?, progress_chapter?, progress_pos?, device?, my_rating? (1–5, 0/null = none), my_note?, opened?}` → `{ok}` |
+| DELETE | `/api/stories/<id>` | → `{ok}`; 404 |
+| POST | `/api/stories/<id>/alias` | `{site, sid, url}` → `{ok, added}`; 404 |
+| POST | `/api/stories/<id>/checked` | `{remote_chapters?, error?, series?, series_info?}` → `{ok}`; 404 |
+| POST | `/api/lookup/bulk` | `{items:[{site, sid}]}` → `{found:{"site:sid": {id, site, chapter_count, via}}}` (max. 5000) |
+| PATCH | `/api/settings` | changed settings → all settings; 400 for unknown key / invalid value |
+| POST | `/api/crawl/report` | `{started, finished, checked, updated, errors, paused, version}` → `{ok}` |
+| POST | `/api/shelves` | `{name}` → `{id, name}` (same name ignoring case → existing one) |
+| PATCH | `/api/shelves/<id>` | `{name}` → `{ok}`; 400 for empty/taken name |
+| DELETE | `/api/shelves/<id>` | → `{ok}` (stories stay) |
+| POST | `/api/stories/<id>/shelves` | `{shelf_id, member}` → `{ok}` |
+| POST | `/api/stories/<id>/bookmarks` | `{chapter, pos?, note?, quote?}` → bookmark; 404 without chapter |
+| PATCH | `/api/bookmarks/<id>` | `{note}` → `{ok}` |
+| DELETE | `/api/bookmarks/<id>` | → `{ok}` |
+| POST | `/api/import/apply` | `{items:[{site, sid, last_visited?}], read_state?, favorite?, shelf?}` → `{matched, changed, missing, shelf_id}` (reading state never downgraded) |
+| POST | `/api/stories/<id>/progress` | `{chapter, pos, read?, device?}` → `{ok}` – progress only; also on the home network with `lan_sync` |
+| POST | `/api/backup` | → `{name, date, bytes}` |
+| POST | `/api/extension/ping` | `{}` → `{ok, version, settings}` (remembers “extension last seen”) |
+
+Missing bodies, bodies over `MAX_BODY` (200 MB) and bodies that aren't a JSON object get 400. Unknown methods
+(e.g. PUT) get 501.
+
+### Settings
+
+| Key | Default | Meaning |
+|---|---|---|
+| `language` | `"de"` | `de` \| `en` – interface, EPUB labels, extension |
+| `crawl_enabled` | `true` | crawler on/off |
+| `crawl_interval_min` | `60` | interval for stories in progress (minutes) |
+| `crawl_complete_days` | `7` | interval for complete stories (days, 0 = never) |
+| `crawl_stale_days` | `365` | when a story counts as dormant (then at most daily) |
+| `crawl_auto_download` | `true` | download new chapters right away (otherwise only report) |
+| `crawl_notify` | `true` | desktop notification |
+| `backup_enabled` | `true` | daily backup |
+| `backup_keep` | `7` | number of backups kept (1–60) |
+| `lan_enabled` | `false` | read access on the home network |
+| `lan_port` | `7342` | port for it (1024–65535) |
+| `lan_https` | `false` | encrypted home network access (self-signed certificate) |
+| `lan_sync` | `true` | home network accepts reading progress (reader + KOReader sync) |
+| `reader_remote_images` | `"click"` | images from other servers in the reader: `click` (on click only) \| `allow` |
+
+## Extension
+
+### Components
+
+- **background.js** (persistent): the only place holding the server token. Runs the queue, the crawler and all
+  page fetches, and distributes live state.
+- **content.js** + **button-ui.js** on AO3/FF.net: the button. On story pages it reads “Save / Update /
+  Saved”, on author and series pages “All stories by … / Download whole series”. On other pages it only
+  appears while downloads are running.
+- **pair.js** on `127.0.0.1`/`localhost`: recognizes the library (`<meta name="fs-app" content="fanshelf">`),
+  hands server URL and token to the background script, and is the bridge to the app. A first connection is
+  accepted automatically; a different server or token is held as `pendingPair` until confirmed in the popup.
+
+### Page fetching (`proxyFetch`)
+
+The background script sends `{type:"proxyFetch", url}` to an open tab of the same site (active tab first). The
+content script fetches the page with the tab's cookies and returns `{status, body, retryAfter}`. If there is
+no matching tab, the background script fetches itself. Content scripts only fetch URLs of their own origin.
+
+### Download queue (`lib/queue.js`)
+
+```
+queued ──► running ──► done
+   ▲          │   └──► skipped   (already current / crosspost linked)
+   │          └──────► error ──── retry ──┐
+   └──────────────────────────────────────┘
+```
+
+- **One lane per site:** AO3 and FF.net run in parallel (`lane(site)`), within a lane strictly sequential with a
+  2–4 s pause between jobs. `position` in the snapshot counts per site; the snapshot also has
+  `lanes: {ao3: {queued, running}, ffnet: {…}}`. `onIdle` fires once both lanes are empty.
+- **Crossposts across lanes:** right before saving, a lookup with title/author runs; if there is a strong match
+  from the other site, the story is sent with `merge_into` (the server keeps the longer version).
+- Duplicate jobs (same site + ID, still active) are ignored.
+- State is saved to `storage.local` 400 ms after the last change. A job running at shutdown restarts as
+  “queued” next time.
+- The last 40 finished jobs are kept.
+- Before downloading, `skipReason` checks whether the story is already current or exists as a crosspost. A
+  crosspost is then only linked.
+- Every change goes out throttled (at most every 150 ms, always the latest state) to popup, AO3/FF.net tabs
+  and library.
+- When the queue runs empty, a summary notification is shown for bulk downloads and crawler updates.
+- **Cloudflare:** if a download throws `FetchError("cloudflare")`, the queue calls `recover(site, url)` (see
+  below) and restarts the download afterwards, up to 2 times per job. FF.net resumes at the first missing
+  chapter with the same `state`. Progress meanwhile:
+  `{step: "cloudflare", phase: "auto" | "user", attempt, max, n, total}`.
+
+### Cloudflare recovery (`lib/cfrecover.js`)
+
+Cloudflare is not bypassed. What happens is what you'd do by hand: the page is loaded in a real tab, Firefox
+solves the check, and the clearance cookie then applies to all fetches.
+
+1. The blocked URL is opened in **its own background tab** (`active: false`). The user's open tabs are never
+   reloaded.
+2. Every 2 s it checks: has the tab finished loading, and does the title no longer show a challenge page
+   (“Just a moment…”)? Then a real fetch through this tab follows (`proxyFetch`); 200 without challenge = done.
+3. After 45 s without success: notification `fs-cf-<tabId>`. A click brings tab and window to the front
+   (`focus`). The total wait is up to 45 s + 5 min.
+4. The tab is closed unless the user brought it to the front and is looking at it.
+
+Concurrent requests for the same site share one recovery. The crawler calls `recover(…, {interactive: false})`:
+no asking, gives up after 45 s.
+
+### Crawler (`lib/crawler.js`)
+
+An alarm every 5 minutes calls `crawler.run()`. Automatic runs wait until the queue is empty; **Check now** in
+the popup always runs.
+
+1. `GET /api/crawl/queue?limit=40` – the server returns what is due.
+2. Each story is fetched (4–8 s pause in between) and reported via `POST …/checked`. For AO3, outdated series
+   pages are loaded along with it.
+3. New chapters go into the queue (or are only reported if `crawl_auto_download` is off).
+4. On Cloudflare there is first one silent recovery attempt per site and run (see “Cloudflare recovery”
+   above); if it works, the story is checked again right away. Otherwise – and on rate limits – the site is
+   paused for 30 minutes. The story then doesn't count as checked and is included in the next run. Other
+   errors (404, login required …) are recorded on the server (`check_error`, ⚠ on the card).
+5. `POST /api/crawl/report` and a notification if needed.
+
+### Messages to the background script
+
+`browser.runtime.sendMessage({type, …})` → Promise with the reply (`MESSAGES` in `background.js`).
+
+| type | Sender | Reply |
+|---|---|---|
+| `pair` | pair.js (only from 127.0.0.1/localhost) | `true`/`false` |
+| `status` | content.js | `{connected, lang, server, serverVersion, serverOld, minServer}` |
+| `lookup` | content.js | like `GET /api/lookup` |
+| `alias` | content.js (“Same story”) | like `POST …/alias` |
+| `bulkLookup` | content.js (author/series page) | like `POST /api/lookup/bulk` |
+| `enqueue` | content.js, app | `{added, state}` |
+| `queueState` | content.js, app | snapshot `{jobs, queued, running}` |
+| `queueRemove` / `queueRetry` | content.js, app | `true` |
+| `queueClear` / `queueCancel` | content.js, app | `true` |
+| `authorWorks` | app (author profile) | `{items, errors}`; `items` as below; progress via `scanProgress` |
+| `importSource` | app (Import) | `{source, user, items}` or `{items: [], error: "login"\|…}`; sources `ao3-history, ao3-later, ffn-favorites, ffn-follows` |
+| `discover` | app (Discover) | `{items (with seeds), errors}`; only AO3 tag/search pages, 1–3 pages per address |
+| `popup` | popup | connection, settings, crawler status, queue |
+| `crawlNow` | popup | `true` |
+| `pairConfirm` | popup only (no web page tab) | `{accept}` → accept/decline the new connection |
+
+**Work lists** (`authorWorks`, author/series download): an entry is
+`{site, sid, title, author, fandoms, chapters, preview}`, and `preview` is
+`{rating, warnings, relationships, characters, genres, summary: [paragraphs], words, complete, updated, language}`.
+Everything is plain text. On FF.net, `relationships` come from groups in square brackets
+(“[Harry P., Hermione G.] Ron W.”); on AO3 the freeform tags form the `genres`.
+
+### Messages from the background script
+
+| type | to | Content |
+|---|---|---|
+| `queue` | popup, AO3/FF.net tabs, library | `{state}` (snapshot) |
+| `lang` | popup, tabs | `{lang}` – switch language immediately |
+| `scanProgress` | requesting library tab | `{key, site, page, pages, found}` |
+| `proxyFetch` | one AO3/FF.net tab | `{url}` → `{status, body, retryAfter}` |
+
+### Bridge app ↔ extension (`pair.js` ↔ `web/bridge.js`)
+
+The library has no access to `browser.*`. `bridge.js` (global `Ext`) and `pair.js` talk via
+`window.postMessage`:
+
+- Messages are **JSON strings** (not objects). Firefox doesn't reliably pass objects between page and content
+  script.
+- Both sides check `ev.source === window`, `ev.origin === location.origin` and the `source` field
+  (`"fanshelf-app"` or `"fanshelf-ext"`).
+- App → extension: `{source:"fanshelf-app", id, msg}`. `pair.js` only forwards commands from the allow-list:
+  `queueState, enqueue, queueRemove, queueRetry, queueClear, queueCancel, authorWorks, importSource, discover,
+  status`.
+- Reply: `{source:"fanshelf-ext", reply:id, res | error}`. `Ext.call` aborts after a timeout (default 15 s,
+  author scan 15 min).
+- Push: `{source:"fanshelf-ext", push:"queue"|"lang"|"scanProgress"|"ready", data}` → `Ext.on(type, fn)`.
+
+### Version check
+
+The background script knows `MIN_SERVER`. If the server is older, the button shows “Fanshelf server
+outdated” with the version and a hint to run `install.sh`. A click checks again.
+
+## Interface (`web/`)
+
+No framework, no build step. Script order in `library.html`:
+
+`i18n.js` → `common.js` (global `FS`) → `authors.js` (global `Authors`) → `bridge.js` (global `Ext`) →
+`panel-series.js`, `preview-card.js`, `panel-author.js`, `queue-popover.js` → `library.js` (creates the panels
+with a shared context `ctx`). Other pages load only what they need.
+
+- **Look (`early.js`, `designs.css`, `FS.lookPicker`):** three attributes on `<html>` – `data-theme`
+  (light/sepia/dark), `data-design` (classic/arcane/starlight) and `data-effects` (on/off), stored in
+  `localStorage` (`fs-theme`, `fs-design`, `fs-effects`). `early.js` sets them in `<head>` before the first paint
+  (the CSP forbids inline scripts); `common.js` owns them afterwards and fires `fs-look` on changes. `app.css` is
+  the classic design and reads design tokens (`--font-ui`, `--font-display`, `--font-prose`, `--font-prose-sans`,
+  `--on-accent`); `designs.css` redefines those plus the palette for each design × theme and adds ornaments.
+  Effects are a fixed, click-through `<div class="fx">` (16 `<i>` + a streak) at `z-index: -1`, built by
+  `common.js` only for non-classic designs with effects on; the animations use transform/opacity only. The
+  reader tags the first real paragraph of a chapter `p.opening` for initials. Fonts are in `web/fonts/` (the
+  static route allows exactly that one subfolder).
+- **i18n.js:** strings (de/en); `t(key, vars)`, `applyI18n(root)`. The server inserts the language into the
+  page, so switching language reloads the page.
+- **authors.js:** derives authors from the stories. AO3 pseuds are mapped to the account, co-authors counted
+  individually, the same name on both sites becomes one profile. Plus numbers and the comparison with online
+  work lists (`Authors.compare` → `have/missing/updates`).
+- **library.js:** state, filters, cards, settings, loading. The tag filter from the author profile applies only
+  while the same author is filtered.
+- **panel-author.js:** author profile with numbers, frequent tags (`Authors.topTags`) and the online work list
+  as preview cards. The work list is cached per author in `localStorage` (`fs-author-scans`).
+- **stats.js** (`/stats`): loads `/api/stories`, `/api/series`, `/api/stats` and `/api/crawl/status` and
+  computes everything else itself. Distributions and rankings are horizontal bars in the accent color (one
+  series → one color, value always as text), the timeline uses columns; details via tooltip.
+  “Favorites” are weighted (`Authors.weight`): base 1, read +2, reading +1, favorite +3, dropped −0.5, own
+  rating 5★ +3 … 1★ −3.
+  `words_read` is computed by the server: read stories completely, started ones up to the reading position
+  (proportionally within the current chapter).
+- **reader.js:** two views – one chapter per page, or **whole story** (`prefs.mode = "scroll"`, toggle 📜):
+  `section.chap` per chapter with a divider, appended/prepended on demand by `grow()` (when within 1.5 screens of
+  either end; on prepend the scroll offset is corrected by the height difference, `overflow-anchor: none`). The
+  current chapter and position come from the window's top edge (`scrollPos()`); progress, bookmarks, chapter
+  list and URL follow it. Chapters are loaded individually and cached. Progress goes to the server
+  700 ms after the last scroll. “Continue where it's new”: `seen_chapters` before opening < `chapter_count` →
+  notice, marking in the table of contents and, if you were at the end of what was known, a jump to the first
+  new chapter. Bookmarks in the 🔖 panel (key B); selected text is captured as a quote when the panel opens.
+  `?ch=N&q=…` highlights search terms (text nodes only) and jumps there.
+- **preview-card.js:** preview card of an online work (author profile, Discover).
+- **import.js** (`/import`): load list via the extension → match (`/api/lookup/bulk`) → apply
+  (`/api/import/apply`) → optionally queue missing ones.
+- **discover.js** (`/discover`): starting points = exact AO3 tags (pairings, freeform tags, fandoms) of your AO3
+  stories, weighted with `Authors.weight`. One AO3 tag page per starting point (path encoding: “/”→`*s*`,
+  “&”→`*a*`, “.”→`*d*`, “?”→`*q*`, “#”→`*h*`) with filters; stories you have are dropped, results found via
+  several starting points come first.
+- **Read-only mode:** `FS.readonly` (home network) → `<html class="readonly">`, `.needs-write` hidden.
+
+### Library performance
+
+- Every card is built once and reused (`WeakMap` story → element). Filtering only reorders existing elements.
+  A card is rebuilt only when its data changes (`patch`) or the library is reloaded.
+- The search text of each story (`_hay`) is computed once when loading.
+- The search is debounced (150 ms).
+- `.card { content-visibility: auto }`: cards outside the viewport are not rendered (except a card with an open
+  shelf menu).
+- On queue pushes the author profile is redrawn only when status or positions change, not on every progress
+  step.
+
+## Security
+
+Summary – in detail with attackers and residual risks in `SECURITY.md`.
+
+- The server listens only on `127.0.0.1`. Host-header check against DNS rebinding.
+- Writes only with token. The token lives in `config.json` (permissions 0600) and only goes into Fanshelf's own
+  pages and into the extension's background script (after pairing).
+- No CORS headers. Strict CSP on the pages (`script-src 'self'`, no inline scripts).
+- Foreign HTML is sanitized on the server via an allow-list: no scripts, styles with `url()` and the like,
+  `javascript:` links or event handlers. Only `fs-*` classes remain.
+- The interface builds foreign text with `FS.h` (text nodes). `innerHTML` only for HTML sanitized on the server.
+- Pairing only from `http://127.0.0.1|localhost`; changing to a different server/token needs confirmation in the
+  popup. The bridge passes only allow-listed commands; `discover` only accepts AO3 tag/search addresses,
+  `importSource` only the four fixed sources.
+- Home network access: separate server, read-only, only approved routes, Basic Auth with its own read token, no
+  write token in the pages (see “OPDS and read access on the home network”). With `lan_sync` the only write is
+  reading progress.
+
+## Tests
+
+```bash
+# Server (Python)
+cd workspace_python/Fanshelf
+python3 -m unittest discover -s tests
+
+# Extension + interface (Node, needs jsdom: npm install)
+cd workspace_firefox_addons/Fanshelf
+npm test        # parsers, crawler, Cloudflare, end-to-end (real server + background.js + tabs + library + reader), authors
+npm run lint    # web-ext lint
+```
+
+The end-to-end tests (`tests/harness.js`) start a real Fanshelf server with a temporary data folder, load
+`background.js` and any number of “tabs” with `content.js` as well as the library pages in jsdom (scripts are
+taken from each page's HTML), and simulate AO3/FF.net with test pages. The harness finds the server folder via
+`FANSHELF_SERVER` or the path relative to the repo.
+
+## Measuring performance
+
+```bash
+python3 tools/bench.py --stories 2000
+```
+
+Measured with 2,000 stories, 3.0.0 vs. 2.7.0:
+
+| Server | 2.7.0 | 3.0.0 |
+|---|---:|---:|
+| Save story (new) | 1.51 ms | 0.24 ms |
+| Save story (update) | 2.95 ms | 0.07 ms |
+| Read story (no series) | 2.00 ms | 0.03 ms |
+| Read story (with series) | 2.03 ms | 0.51 ms |
+| Lookup without match (crosspost search) | 12.1 ms | 3.5 ms |
+| Bulk lookup (500) | 2.0 ms | 1.6 ms |
+| List of all stories | 16.7 ms | 18.1 ms |
+
+| Library in the browser | 2.7.0 | 3.0.0 |
+|---|---:|---:|
+| Load (2,000 cards) | 1138 ms | 353 ms |
+| Type 6 characters into the search | 5986 ms | 396 ms |
+| Set author filter | 142 ms | 100 ms |
+| Clear filter | 1785 ms | 102 ms |
+
+Since 4.0 (shelves, ratings, more card content) loading takes about 490 ms and typing about 530 ms for 2,000
+stories.
+

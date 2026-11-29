@@ -1,0 +1,23 @@
+body { font: 13px/1.45 system-ui, sans-serif; width: 300px; margin: 0; padding: 12px 14px; color: #26221d; background: #fffdf9; }
+header { display: flex; align-items: center; gap: 8px; font-size: 15px; margin-bottom: 6px; }
+p { margin: 4px 0; }
+.muted { color: #7b7268; }
+.ok::before, .off::before { content: ""; display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; }
+.ok::before { background: #3f7d4e; } .off::before { background: #c0392b; }
+.actions { display: flex; gap: 6px; margin-top: 10px; }
+button { font: inherit; border: 1px solid #e4ddd1; background: #fff; border-radius: 8px; padding: 6px 10px; cursor: pointer; flex: 1; }
+button.primary { background: #7a2e2e; color: #fff; border-color: #7a2e2e; }
+button:disabled { opacity: .5; cursor: default; }
+@media (prefers-color-scheme: dark) {
+  body { background: #1f2024; color: #e3ded6; } .muted { color: #918a80; }
+  button { background: #2a2b30; border-color: #3a3b40; color: inherit; }
+  button.primary { background: #e08b6d; border-color: #e08b6d; color: #16171a; }
+}
+#queue { border-top: 1px solid #e4ddd1; margin-top: 8px; padding-top: 6px; }
+#qhead { font-weight: 600; }
+#qlist { margin: 4px 0 0; padding-left: 18px; color: #7b7268; }
+#qlist li { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#qlist li.running { color: inherit; font-weight: 600; }
+
+.pair { border: 1px solid #d0741e; background: #fff4e8; border-radius: 8px; padding: .5rem .6rem; margin-bottom: .6rem; }
+.pair p { margin: 0 0 .4rem; }

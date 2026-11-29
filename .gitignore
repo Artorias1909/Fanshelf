@@ -1,0 +1,14 @@
+# dependencies and build output
+node_modules/
+web-ext-artifacts/
+*.xpi
+.amo-upload-uuid
+# Python
+__pycache__/
+*.pyc
+# local data and secrets
+*.sqlite
+*.db
+*.db-wal
+*.db-shm
+.env

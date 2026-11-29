@@ -1,0 +1,14 @@
+# Wird von install.sh automatisch mit dem richtigen Pfad erzeugt (~/.config/systemd/user/fanshelf.service).
+# Diese Datei ist nur eine Vorlage zum Nachlesen.
+[Unit]
+Description=Fanshelf – lokale FanFiction-Bibliothek
+After=network.target
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/python3 /PFAD/ZU/Fanshelf/fanshelf.py --quiet --auto-reload --port 7341
+Restart=always
+RestartSec=2
+
+[Install]
+WantedBy=default.target

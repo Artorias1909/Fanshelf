@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="{{LANG}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="fs-app" content="fanshelf">
+<meta name="fs-token" content="{{TOKEN}}">
+<title>Fanshelf – Entdecken</title>
+<link rel="icon" href="/static/icon.svg">
+<link rel="stylesheet" href="/static/app.css">
+<link rel="stylesheet" href="/static/designs.css">
+<script src="/static/early.js"></script>
+</head>
+<body class="lib stats-page">
+<header class="topbar">
+  <a class="brand" href="/"><img src="/static/icon.svg" alt="" width="26" height="26"> Fanshelf</a>
+  <h1 class="page-title" data-i18n="dc.title"></h1>
+  <a class="btn ghost" href="/" data-i18n="st.back"></a>
+</header>
+<main class="stats-main">
+  <p class="muted" data-i18n="dc.intro"></p>
+  <p id="dc-noext" class="err" data-i18n="dc.noExt" hidden></p>
+  <section id="dc-seeds" class="st-card dc-seeds"></section>
+  <section class="st-card dc-opts">
+    <label class="chk"><input type="checkbox" id="dc-complete" checked> <span data-i18n="dc.complete"></span></label>
+    <label class="field"><span data-i18n="dc.minWords"></span>
+      <select id="dc-words"><option value="0">–</option><option value="10000">10.000</option><option value="50000" selected>50.000</option><option value="100000">100.000</option></select></label>
+    <label class="field"><span data-i18n="dc.sort"></span>
+      <select id="dc-sort"><option value="kudos_count" data-i18n="dc.sortKudos"></option><option value="hits" data-i18n="dc.sortHits"></option>
+        <option value="bookmarks_count" data-i18n="dc.sortBookmarks"></option><option value="revised_at" data-i18n="dc.sortNew"></option></select></label>
+    <label class="field"><span data-i18n="dc.pages"></span>
+      <select id="dc-pages"><option value="1">1 (20)</option><option value="2">2 (40)</option><option value="3">3 (60)</option></select></label>
+    <button class="btn primary" id="dc-go" data-i18n="dc.go"></button>
+  </section>
+  <p id="dc-status" class="muted small"></p>
+  <ul id="dc-results" class="online-list dc-results"></ul>
+</main>
+<div id="toast" class="toast" hidden></div>
+<script src="/static/i18n.js"></script>
+<script src="/static/common.js"></script>
+<script src="/static/authors.js"></script>
+<script src="/static/bridge.js"></script>
+<script src="/static/preview-card.js"></script>
+<script src="/static/discover.js"></script>
+</body>
+</html>

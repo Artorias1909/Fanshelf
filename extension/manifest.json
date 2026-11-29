@@ -1,0 +1,75 @@
+{
+  "manifest_version": 2,
+  "name": "Fanshelf",
+  "version": "4.3.0",
+  "description": "Saves stories from AO3 and FanFiction.net to your local Fanshelf library and checks them for new chapters automatically.",
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "fanshelf@fanshelf.local",
+      "strict_min_version": "140.0",
+      "data_collection_permissions": {
+        "required": [
+          "none"
+        ]
+      }
+    },
+    "gecko_android": {
+      "strict_min_version": "142.0"
+    }
+  },
+  "icons": {
+    "48": "icons/icon.svg",
+    "96": "icons/icon.svg"
+  },
+  "permissions": [
+    "alarms",
+    "storage",
+    "notifications",
+    "*://archiveofourown.org/*",
+    "*://*.fanfiction.net/*",
+    "http://127.0.0.1/*",
+    "http://localhost/*"
+  ],
+  "background": {
+    "scripts": [
+      "lib/parsers.js",
+      "lib/i18n.js",
+      "lib/queue.js",
+      "lib/crawler.js",
+      "lib/cfrecover.js",
+      "background.js"
+    ],
+    "persistent": true
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://archiveofourown.org/*",
+        "https://www.fanfiction.net/*",
+        "https://fanfiction.net/*"
+      ],
+      "js": [
+        "lib/parsers.js",
+        "lib/i18n.js",
+        "lib/button-ui.js",
+        "content.js"
+      ],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": [
+        "http://127.0.0.1/*",
+        "http://localhost/*"
+      ],
+      "js": [
+        "pair.js"
+      ],
+      "run_at": "document_idle"
+    }
+  ],
+  "browser_action": {
+    "default_icon": "icons/icon.svg",
+    "default_title": "Fanshelf",
+    "default_popup": "popup/popup.html"
+  }
+}

@@ -1,0 +1,264 @@
+# Changelog
+
+Server (`workspace_python/Fanshelf`) and extension (`workspace_firefox_addons/Fanshelf`) have their own version
+numbers; where possible they are kept in step (server 4.4.0, extension 4.3.0).
+
+## 4.4.0 – Designs
+
+- **Three designs to choose from:** *Classic* (as before), *Arcane* (magical / medieval) and *Starlight* (night
+  sky). Each has a light, sepia and dark theme. Pick them under **Design** in the library or statistics toolbar
+  or in the reader's **Aa** menu.
+- **Arcane:** parchment grain, gold double frames with corner flourishes, wax-seal buttons, Cinzel / EB
+  Garamond, illuminated initials at the start of each chapter, ornamental scene breaks and chapter dividers,
+  rising golden motes / embers and a candle glow.
+- **Starlight:** star field with a constellation, aurora gradients, gradient-edged cards, pill buttons, Outfit,
+  glowing initials; drifting aurora, twinkling stars and shooting stars (dawn and dusk: floating lights).
+- **Effects** run on the compositor (transform / opacity only), are calmer in the reader, can be switched off
+  and respect "reduce motion".
+- Design, theme and effects are applied before the first paint (`early.js`), so pages no longer flash the light
+  theme while loading.
+- Fonts are bundled (`web/fonts/`, SIL OFL 1.1); the server serves `/static/fonts/*.woff2`.
+- app.css uses design tokens (`--font-ui`, `--font-display`, `--font-prose`, `--on-accent`) that `designs.css`
+  overrides.
+
+## 4.3.0 – Cleanup: English code, optimizations
+
+### Code
+- **All code is English now:** comments, docstrings, error messages, log output, test messages and the few
+  German identifiers (server, interface, extension, tests, `install.sh`). The interface itself stays
+  English/German as before.
+- **Error codes instead of server texts in the interface:** errors you can run into (shelf name taken, chapter
+  not found, search term too short …) carry a code; the interface shows its own translated message, so it
+  stays in your interface language.
+- Smaller cleanups: shared validation helpers for settings, precompiled regular expressions, one
+  `FS.api` path for saving reading progress (now with `keepalive`), a `_param` helper for query parameters.
+
+### Faster
+- **Backups no longer block the server:** the daily backup reads through its own connection (consistent WAL
+  snapshot) instead of holding the library lock for the whole copy.
+- **Settings are cached** in memory instead of being read from the database on almost every request.
+- **gzip for large responses:** the library list, pages and scripts are compressed when the browser accepts
+  it – mainly for phones and e-readers on the home network.
+- **Lighter progress animation in the extension:** the moving stripes are shifted as a layer instead of being
+  repainted every frame.
+
+### Other
+- Default chapter titles of stories without titles follow the interface language ("Chapter 3" / "Kapitel 3").
+- The extension's test script finds the server tests via `FANSHELF_SERVER` (falls back to the usual path).
+- The safety copy before the one-time fandom cleanup is now named `*.before-fandom-cleanup.bak`.
+- `install.sh` output is English.
+- New tests: gzip, error codes, settings cache, backup while the lock is held, plain-text extraction.
+- Server and extension 4.3.0 (re-sign the extension).
+
+## 4.2.0 – Sync reading progress across devices, parallel downloads, endless scroll
+
+- **Reader: “Whole story” view.** The 📜 button (or **Aa** → **View**) switches between one chapter per page and
+  the whole story as one long page with visible chapter dividers (*Chapter N of M* + title). Chapters load while
+  scrolling in both directions; the reading position stays put. Progress, bookmarks, chapter list and address
+  follow the chapter you are in; switching views keeps your place. Remembered per browser.
+
+- **AO3 and FF.net download in parallel:** the queue has one lane per site. A slow FF.net download (1.3–1.8 s
+  per chapter, Cloudflare) no longer holds up AO3. Within a site it stays one story at a time, so no site gets
+  more requests than before. Positions count per site; the header shows e.g. *2 running · 5 waiting*.
+- If the same story is saved from both sites at the same time, the second save is linked to the first (longer
+  version wins) instead of creating a duplicate.
+- Extension 4.2.0 (re-sign needed).
+
+- **KOReader sync server built in:** Fanshelf's home network server speaks KOReader's progress-sync
+  protocol. KOReader (Android, e-readers) and apps like Readest, Koodo Reader and Everbound (also iOS) report
+  their position; reading **offline** works too – the position is reported once the device is back on your
+  network. Login with the home network user and password (`x-auth-key` = MD5, as KOReader sends it).
+- **Positions are converted both ways:** KOReader's XPointer (exact chapter, paragraph), EPUB-CFI (chapter) or
+  the percentage → Fanshelf chapter + position, and back as XPointer + percentage.
+- **Last read wins:** every progress update stores when and on which device. The reader shows
+  *Continued on {device} … – you are at chapter N now* with **Back to chapter M (where you were here)**.
+- **Phone browser saves progress:** the reader on the home network may now save the reading position (only
+  that – everything else stays read-only).
+- Reaching the end of a complete story on a device marks it as read.
+- **Stable EPUB files:** the same version of a story now produces a byte-identical EPUB (fixed timestamps),
+  so devices recognize it. Fanshelf remembers the fingerprints of every EPUB it serves.
+- New setting **Sync reading progress** (`lan_sync`, on by default) with server address and last reported
+  devices in the settings.
+- New: `core/kosync.py`, `core/db_sync.py`, tables `kosync_docs` / `kosync_progress`, columns
+  `progress_at` / `progress_device`, route `POST /api/stories/<id>/progress`.
+- User guide: new section 16.5.
+
+## Documentation update (no code changes)
+
+- All documentation translated to English: both READMEs, this changelog, `docs/ARCHITECTURE.md`,
+  `docs/SECURITY.md`, `docs/DISTRIBUTION.md`.
+- New: **[`docs/USER_GUIDE.md`](docs/USER_GUIDE.md)** – a detailed user guide from installation to
+  troubleshooting.
+
+## 4.1.0 – Security
+
+- **Home network: private networks only.** The read access (port 7342) only answers requests from private
+  networks (192.168.x, 10.x, 172.16–31.x, fd00::/8, link-local). Public addresses and carrier-grade NAT get
+  403 – e.g. on café Wi-Fi.
+- **Optional HTTPS on the home network:** self-signed certificate (ECDSA, via `openssl`, 10 years), TLS ≥ 1.2.
+  The fingerprint is shown in the settings for comparison.
+- **File permissions:** the data folder belongs to you alone (700), and so does every file in it (600:
+  database, backups, key). New files are created private (`umask 077`).
+- **Remote images only on click:** the reader loads images from other servers only after a click, so image
+  hosts can't see when you read. Change it under Settings → Privacy.
+- **Extension: confirmation for a new server.** The first connection happens automatically; switching to a
+  different server or token requires confirmation in the popup. A web page cannot confirm on your behalf.
+- **Hardened service:** `install.sh` sets systemd options (`NoNewPrivileges`, system-call filter,
+  `MemoryDenyWriteExecute`, `UMask=0077` …). Disable with `FANSHELF_HARDEN=0 ./install.sh`.
+- `Cross-Origin-Resource-Policy: same-origin` on all responses.
+- New: `docs/SECURITY.md` (what protects against what, residual risks) and `docs/DISTRIBUTION.md` (path to a
+  public release). Test data without real names.
+
+## 4.0.0 – Reading, organizing, importing, discovering
+
+### Reading and progress
+- **Continue where it's new:** the reader detects chapters added since your last visit, marks them in the
+  table of contents and offers to jump there. If you had reached the end of what was there, it continues
+  automatically.
+- **Bookmarks with note and quote:** 🔖 panel in the reader (key B). Selected text is saved as a quote.
+- **Import your own lists** (`/import`): AO3 history (reading state and “last opened”), AO3 “Marked for
+  Later” (shelf), FF.net favorites (favorite), FF.net follows (shelf). Missing stories can be queued right
+  away; the reading state is never downgraded.
+
+### Organizing
+- **Your own shelves:** a story can be on several shelves. Filter, management dialog and a shelf menu on every
+  card.
+- **Your own rating (1–5 ★) and note** per story, with filter and sorting. The rating feeds into “favorites”
+  and suggestions. The favorite button is now a heart.
+- **Full-text search** in all chapters (**In text** switch) via SQLite FTS5, with a snippet around the match.
+  A click opens the reader at that spot. For existing libraries the index is built in the background on the
+  first start.
+
+### Reading on the go
+- **OPDS catalog** (`/opds`) for KOReader, Moon+ Reader and co.: lists, shelves, fandoms, search, EPUB download.
+- **Read access on the home network** (settings): a separate server on port 7342, read-only, password-protected.
+  The normal server stays reachable from this computer only.
+
+### Safety and maintenance
+- **Automatic backups:** daily `backups/library-YYYY-MM-DD.db`, the last 7 are kept (adjustable), plus
+  **Back up now**.
+- **Deleted-online watch:** stories deleted online get a badge (“only you have it”) and a filter; the crawler
+  checks them only weekly.
+
+### Discover
+- **Suggestions that match your taste** (`/discover`): starting points from your favorite pairings, tags and
+  fandoms; AO3 tag pages with filters (complete, minimum length, sort order). Stories you already have are
+  left out; every card shows a preview.
+
+### Statistics
+- New: average own rating, shelves · bookmarks, “only with you”, best rated, deleted online.
+
+### Technical
+- New server modules `db_user.py`, `db_search.py`, `backup.py`, `opds.py`; new pages `import`, `discover`;
+  `preview-card.js` shared by the author profile and Discover.
+- Router: optional groups in URL patterns are passed correctly.
+- `FS.api` always sends the token (needed for `/api/lan`).
+- The test harness loads a page's scripts straight from its HTML.
+
+## 3.3.0 – Cloudflare: recover automatically and continue
+
+- **No more aborts on Cloudflare (FF.net, also AO3):** when a download hits a Cloudflare check, the extension
+  opens the page in its own background tab. Firefox solves the check there as on a normal visit, then the
+  download continues. Cloudflare is not bypassed; open tabs are not reloaded, so your reading position stays.
+- **Resume instead of restart:** FF.net downloads continue at the first missing chapter. With 120 chapters and
+  a check at chapter 80, only 41 chapters are fetched instead of 120.
+- **If Cloudflare wants a click:** after 45 seconds without an automatic solution a notification appears.
+  Clicking it brings the tab to the front; after you confirm, everything continues on its own (waits up to
+  5 minutes). Button, queue and library show the state.
+- Up to 2 recoveries per job; if one fails, the job ends as before with “Error – retry”.
+- **Crawler:** one silent attempt per run and site, without asking. If it fails, the site is paused for
+  30 minutes as before.
+- New: `lib/cfrecover.js` and `tests/test_cloudflare.js` (5 scenarios).
+
+## 3.2.0 – Statistics page
+
+- **New page `/stats`** (icon at the top of the library):
+  - **Overview:** stories, chapters, words (compared with the whole Harry Potter series), total reading time
+    and time already read (250 words/min), exact words read, disk space, average and median length, authors,
+    fandoms, series, favorites, crossposts.
+  - **Your favorites:** pairing, author, fandom, genre/tag and character – weighted by what you read and
+    favorite instead of just counted. FF.net short names (“Harry P.”) are matched to the full AO3 name when
+    unambiguous.
+  - **Reading:** reading status, unread pile with reading time, recently opened, started and untouched for
+    30 days, new chapters waiting.
+  - **Composition:** source, status, rating (AO3 and FF.net unified), length.
+  - **Most frequent:** pairings, authors, fandoms, genre & tags, characters.
+  - **Over time:** saved per month, published per year.
+  - **Records:** longest stories, longest unread, oldest stories.
+  - **Storage & crawler:** database size, share of chapter text, backups, data folder, largest stories,
+    crawler state.
+- New endpoint `GET /api/stats` (server module `core/db_stats.py`).
+- `FS.ratingLevel`: ratings from both sites on one scale (also used in the author profile).
+
+## 3.1.0 – Author profile: frequent tags and preview
+
+### Interface
+- **Frequent tags** in the author profile: fandoms, pairings and genre & tags, each with the number of works.
+  Counted are the saved stories and – once the work list is loaded – the missing ones too. Pairings are
+  unified (“A/B” = “B/A”). On FF.net only groups in square brackets count as a pairing. Genres: FF.net genres
+  or AO3 freeform tags.
+- **Tag filter:** clicking a tag shows only the author's stories with that tag, in the library and in the
+  online list. A second click removes the filter.
+- **Preview of works not downloaded yet:** rating (colored), AO3 warnings, pairings, characters,
+  genre & tags, summary (expandable), words, status, last update and language.
+
+### Extension
+- AO3 and FF.net work lists additionally deliver `preview` with this information per work, as plain text only
+  (scripts in summaries are discarded). Work lists from older versions keep working, just without preview.
+
+## 3.0.0 – Cleanup, documentation, performance
+
+No new features. Database, API and usage stay compatible; an existing `library.db` keeps working unchanged.
+
+### Server
+- **`core/db.py` split up:** schema/migrations (`schema.py`), settings (`settings.py`), error classes
+  (`errors.py`), maintenance at startup (`db_maintenance.py`), series (`db_series.py`) and crawler
+  (`db_crawl.py`). `Library` is composed of these parts.
+- **Router:** endpoints register with `@route(method, pattern)` instead of long `if` chains. Errors are mapped
+  uniformly: 400 for invalid input, 404 for unknown stories, 500 only for real errors (logged).
+- **Faster:** saving a story is 6–40× faster, opening a story up to 60×, crosspost lookup 3× (numbers in
+  `docs/ARCHITECTURE.md`). Made possible by indexes, series data only for the affected story, fandom spellings
+  in memory and a quick check before the expensive title comparison.
+- **Static files with ETag:** the browser reloads CSS/JS only when they change.
+- **More robust:** broken JSON, lists instead of objects, invalid progress values → 400 instead of 500.
+  `…/checked` for a deleted story → 404 instead of a foreign-key error.
+- `tools/bench.py`: performance measurement with a synthetic library.
+
+### Interface
+- **Library much faster** for large collections (2,000 stories): typing in the search takes 0.4 s instead of
+  6 s, loading 0.35 s instead of 1.1 s, clearing a filter 0.1 s instead of 1.8 s. Cards are reused instead of
+  rebuilt, the search is debounced, and the browser doesn't render invisible cards.
+- `library.js` split into `panel-series.js`, `panel-author.js` and `queue-popover.js`.
+
+### Extension
+- Crawler moved into its own file `lib/crawler.js`.
+- Messages in the background script as a `MESSAGES` table instead of a `switch`. The unused `save` message is
+  gone (saving only happens through the queue).
+- `ui.reset()` instead of the detour via `ui.idle("save", "", "", "")`.
+
+### Documentation
+- New: `docs/ARCHITECTURE.md` with structure, data flow, data model, full HTTP API, message protocol, queue,
+  crawler, security, tests and measurements.
+- Docstrings/JSDoc on all modules and functions.
+
+## Up to 2.7 – feature set
+
+Earlier versions added these features one after another:
+
+- **Foundation:** local server with SQLite, reader (themes, fonts, progress), EPUB export, Firefox extension
+  with a button on AO3 and FF.net, automatic pairing.
+- **Crawler:** checks saved stories for new chapters – stories in progress hourly, completed weekly, dormant at
+  most daily; desktop notifications. Fetching goes through open tabs, which is why it works with Cloudflare.
+- **English/German** for library, reader, EPUB and extension. The button switches language immediately.
+- **Animation and progress display** on the button (chapter, percent, time left).
+- **Crosspost detection** AO3 ↔ FF.net: no duplicates, the longer version wins, “Same story” for uncertain
+  matches.
+- **AO3 series:** badges, series overview, “Series & part” sort order, next part in the reader. Existing
+  stories get series info through the crawler (from 2.3).
+- **Download queue:** downloads run one after another with live status in all tabs and a collapsible
+  overview. Plus author downloads (AO3 and FF.net) and whole AO3 series.
+- **Author profiles** in the library with numbers and online work list (“Download all”). The queue is also
+  visible in the library.
+- **Server service with auto-reload** (`install.sh`). The extension detects an outdated server.
+- **Unified fandoms** (2.7): “Harry Potter - J. K. Rowling” → “Harry Potter” on save and at startup, with a
+  database backup before the first conversion.

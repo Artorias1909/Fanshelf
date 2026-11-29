@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <header><img src="../icons/icon.svg" width="22" height="22" alt=""> <b>Fanshelf</b></header>
+  <section id="pair" class="pair" hidden>
+    <p id="pairtext"></p>
+    <div class="actions"><button id="pairyes" class="primary"></button><button id="pairno"></button></div>
+  </section>
+  <p id="conn"></p>
+  <p id="howto" class="muted" hidden></p>
+  <section id="crawl" hidden>
+    <p id="last"></p>
+    <p id="stats" class="muted"></p>
+    <p id="extra" class="muted"></p>
+  </section>
+  <section id="queue" hidden>
+    <p id="qhead"></p>
+    <ol id="qlist"></ol>
+  </section>
+  <div class="actions">
+    <button id="check" class="primary"></button>
+    <button id="lib"></button>
+  </div>
+  <script src="../lib/i18n.js"></script>
+  <script src="popup.js"></script>
+</body>
+</html>

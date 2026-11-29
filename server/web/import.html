@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="{{LANG}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="fs-app" content="fanshelf">
+<meta name="fs-token" content="{{TOKEN}}">
+<title>Fanshelf – Import</title>
+<link rel="icon" href="/static/icon.svg">
+<link rel="stylesheet" href="/static/app.css">
+<link rel="stylesheet" href="/static/designs.css">
+<script src="/static/early.js"></script>
+</head>
+<body class="lib stats-page">
+<header class="topbar">
+  <a class="brand" href="/"><img src="/static/icon.svg" alt="" width="26" height="26"> Fanshelf</a>
+  <h1 class="page-title" data-i18n="im.title"></h1>
+  <a class="btn ghost" href="/" data-i18n="st.back"></a>
+</header>
+<main class="stats-main">
+  <p class="muted" data-i18n="im.intro"></p>
+  <p id="im-noext" class="err" data-i18n="im.noExt" hidden></p>
+  <div id="im-sources" class="st-grid im-grid"></div>
+</main>
+<div id="toast" class="toast" hidden></div>
+<script src="/static/i18n.js"></script>
+<script src="/static/common.js"></script>
+<script src="/static/bridge.js"></script>
+<script src="/static/import.js"></script>
+</body>
+</html>

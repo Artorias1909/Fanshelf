@@ -1,0 +1,648 @@
+# Fanshelf – User Guide
+
+This guide walks you through Fanshelf from installation to everyday use. It describes version **4.3**.
+Button and menu names are written in **bold** exactly as they appear when the interface language is
+English (you can switch to German at any time, see [Language](#18-language)).
+
+**Contents**
+
+1. [What Fanshelf is](#1-what-fanshelf-is)
+2. [Requirements](#2-requirements)
+3. [Installing the server](#3-installing-the-server)
+4. [Installing the Firefox extension](#4-installing-the-firefox-extension)
+5. [Connecting extension and library](#5-connecting-extension-and-library)
+6. [Saving stories](#6-saving-stories)
+7. [The download queue](#7-the-download-queue)
+8. [Whole authors and series](#8-whole-authors-and-series)
+9. [Keeping stories up to date: the crawler](#9-keeping-stories-up-to-date-the-crawler)
+10. [The library](#10-the-library)
+11. [Reading](#11-reading)
+12. [Author profiles](#12-author-profiles)
+13. [Statistics](#13-statistics)
+14. [Importing your AO3 and FF.net lists](#14-importing-your-ao3-and-ffnet-lists)
+15. [Discover: suggestions for you](#15-discover-suggestions-for-you)
+16. [Reading on an e-reader or phone](#16-reading-on-an-e-reader-or-phone)
+17. [Backups and restoring](#17-backups-and-restoring)
+18. [Language](#18-language)
+19. [Cloudflare](#19-cloudflare)
+20. [Updating Fanshelf](#20-updating-fanshelf)
+21. [Troubleshooting](#21-troubleshooting)
+22. [Keyboard shortcuts and handy addresses](#22-keyboard-shortcuts-and-handy-addresses)
+
+---
+
+## 1. What Fanshelf is
+
+Fanshelf is your personal, offline fanfiction library for **Archive of Our Own (AO3)** and
+**FanFiction.net (FF.net)**. It has two parts that work together:
+
+- **The server** (`fanshelf.py`) runs on your computer. It stores everything in one database, shows the
+  library and the reader in your browser at `http://127.0.0.1:7341`, and exports EPUB files. It is only
+  reachable from your own computer.
+- **The Firefox extension** puts a **📚 Save to Fanshelf** button on AO3 and FF.net and does the actual
+  downloading. Because Firefox fetches the pages, your AO3 login and FF.net's Cloudflare check work just as
+  they do when you browse.
+
+Nothing is sent to any cloud service. Your library lives in `~/.local/share/fanshelf/`.
+
+## 2. Requirements
+
+- Linux with systemd (developed on CachyOS/Arch). Other systems work by starting the server by hand, see
+  [3.3](#33-without-the-service).
+- Python 3.9 or newer (`python3 --version`). No extra packages are needed.
+- Firefox (regular release, Developer Edition or Nightly).
+- For permanent installation of the extension: Node.js/npm and a free addons.mozilla.org (AMO) account.
+- Optional: `openssl` (only for HTTPS on the home network).
+
+## 3. Installing the server
+
+### 3.1 Install as a service (recommended)
+
+1. Open a terminal in the server folder, e.g.
+   ```bash
+   cd /mnt/Programming/workspace_python/Fanshelf
+   ./install.sh
+   ```
+2. The script
+   - stops old Fanshelf processes,
+   - creates the systemd user service `fanshelf` that runs **directly from this folder** and starts when you
+     log in,
+   - checks at the end that the right version answers. You should see
+     `✓ Fanshelf 4.4.0 is running:  http://127.0.0.1:7341/`.
+3. Open `http://127.0.0.1:7341/` in Firefox. You see an empty library with three getting-started steps.
+
+The service restarts itself when files in the folder change (auto-reload). You only need to run
+`install.sh` again when the service definition changes – or to change the port.
+
+### 3.2 Options for install.sh
+
+| Variable | Effect |
+|---|---|
+| `FANSHELF_PORT=8000 ./install.sh` | Use a different port (default 7341) |
+| `FANSHELF_HARDEN=0 ./install.sh` | Install without the systemd hardening (use this only if the service doesn't start with it) |
+
+Useful service commands:
+
+```bash
+systemctl --user status fanshelf     # is it running?
+systemctl --user restart fanshelf    # restart
+systemctl --user stop fanshelf       # stop
+journalctl --user -u fanshelf -e     # log output
+```
+
+### 3.3 Without the service
+
+```bash
+python3 fanshelf.py --open --auto-reload
+```
+
+Options: `--port N` (or `FANSHELF_PORT`), `--data-dir PATH` (or `FANSHELF_DATA`), `--open` (open the library
+in the browser), `--quiet` (no request logs), `--auto-reload`.
+
+## 4. Installing the Firefox extension
+
+The extension lives in `/mnt/Programming/workspace_firefox_addons/Fanshelf`. You have three options.
+
+### 4.1 Temporarily (to try it out)
+
+1. Open `about:debugging#/runtime/this-firefox`.
+2. Click **Load Temporary Add-on…** and choose `manifest.json` in the extension folder.
+
+The extension stays until Firefox is closed.
+
+### 4.2 Permanently, signed for you (recommended)
+
+Mozilla signs the extension for free as “unlisted” – it is not published, only you get the file.
+
+1. Log in at https://addons.mozilla.org/developers/addon/api/key/ and create API credentials (a *JWT issuer*
+   and a *JWT secret*). Treat them like passwords.
+2. In the extension folder:
+   ```bash
+   cd /mnt/Programming/workspace_firefox_addons/Fanshelf
+   npm install
+   export WEB_EXT_API_KEY='your JWT issuer'
+   export WEB_EXT_API_SECRET='your JWT secret'
+   npm run sign
+   ```
+   Passing the keys as environment variables keeps them out of files. To keep them out of your shell
+   history too, start the line with a space (works if your shell ignores such lines) or type them with
+   `read -s`.
+3. The signed file appears in `web-ext-artifacts/`. Drag it into a Firefox window and confirm the installation.
+
+**Note:** AMO accepts every version number only once. If you change the extension, raise `version` in
+`manifest.json` before signing again.
+
+### 4.3 Unsigned (Developer Edition / Nightly only)
+
+In `about:config` set `xpinstall.signatures.required` to `false`, then install the `.xpi` (e.g. from
+`npx web-ext build`).
+
+## 5. Connecting extension and library
+
+1. Make sure the server is running.
+2. Open `http://127.0.0.1:7341/` once in Firefox.
+3. The extension recognizes the library and connects automatically. Below the toolbar a green dot and
+   **Extension connected** appear.
+4. Click the Fanshelf icon in the Firefox toolbar: the popup shows **Connected to 127.0.0.1:7341**.
+
+**If you change the port later**, the extension sees a *different* server. For your safety it does not switch
+silently: a notification **Fanshelf: confirm new connection** appears. Open the extension popup and choose
+**Connect** (or **Decline** if that wasn't you). A web page cannot answer this question on your behalf.
+
+## 6. Saving stories
+
+1. Open a story on AO3 (`archiveofourown.org/works/…`) or FF.net (`www.fanfiction.net/s/…`).
+2. In the bottom right the Fanshelf button appears:
+
+   | Button shows | Meaning |
+   |---|---|
+   | **📚 Save to Fanshelf** | Not in your library yet |
+   | **Saved** | Already saved and up to date (click to download again) |
+   | **Update (+3 ch.)** | Saved, but there are 3 new chapters online |
+   | **Already saved (FanFiction.net)** | Saved from the other site and recognized as the same story |
+   | **Update from AO3 (+N ch.)** | The version on this site is longer than the saved one |
+   | **Fanshelf server outdated** | The server is older than the extension – run `./install.sh` |
+
+3. Click it. The button shows **Queued · position N**, then the progress (**Chapter 4 of 20**, percent,
+   **about 1 min left**), and finally **Done!**.
+
+You can close the tab, keep browsing or start more downloads – everything runs in the background.
+
+**Updating keeps your reading progress**, favorite flag, shelves, rating and notes.
+
+### Crossposts (same story on AO3 and FF.net)
+
+- **Same title, same author:** recognized automatically and linked – no duplicate.
+- **This site has more chapters:** the button offers to update from this site; the longer version becomes the
+  main one and the other stays linked.
+- **Same title and fandom, but a different author:** the button asks: **Same story** links it,
+  **Save separately anyway** creates a new entry.
+
+In the library, linked stories show a small badge such as **+ FF.net**.
+
+### AO3 works for registered users only
+
+Log in to AO3 in Firefox first. Otherwise the download fails with *This work is for registered users only –
+please log in to AO3.*
+
+## 7. The download queue
+
+Downloads run in **two lanes, one per site**: an AO3 story and an FF.net story download at the same time, but
+each site only ever gets one story at a time – this keeps the request rate polite towards AO3 and FF.net. So a
+long FF.net download no longer makes your AO3 downloads wait. **Queued · position N** counts per site.
+
+**On AO3/FF.net pages:** below the button there is a collapsible queue list:
+
+- running job with progress bar,
+- waiting jobs (✕ removes one),
+- finished jobs (↗ opens the story in Fanshelf),
+- failed jobs (↻ tries again),
+- **Cancel waiting** and **Clear finished** at the bottom.
+
+**In the library:** the download icon in the toolbar (**Download queue**) shows the same list; a small badge
+counts the active jobs.
+
+The queue survives a Firefox restart and continues afterwards. When a bulk download is finished, a
+notification sums it up (*saved · skipped · errors*).
+
+## 8. Whole authors and series
+
+### An author's stories
+
+1. Open the author's page – AO3: `archiveofourown.org/users/NAME` (also a single pseud),
+   FF.net: `www.fanfiction.net/u/…`.
+2. Click **All stories by NAME**. The extension scans all pages of the work list
+   (*Looking for stories … page 2/5*).
+3. You get a summary, e.g. **42 found · 35 new · 2 with new chapters · 5 up to date**.
+4. Click **Queue 37** to download everything that is new or has new chapters.
+
+On FF.net only the author's own stories are included, not their favorites.
+
+### An AO3 series
+
+Open the series page (`archiveofourown.org/series/…`) and click **Download whole series**.
+
+When you save a single AO3 work that belongs to a series, the series information is stored automatically
+(part number, total, name).
+
+## 9. Keeping stories up to date: the crawler
+
+The crawler checks your saved stories for new chapters in the background – as long as Firefox is open.
+
+**Default schedule**
+
+| Story | Checked |
+|---|---|
+| In progress | hourly |
+| In progress, but no update for a year | at most daily |
+| Complete | weekly |
+| Deleted online | weekly |
+
+**Change it:** library → **Settings** → **Crawler (look for new chapters)**:
+
+- **Look for new chapters automatically** – on/off
+- **Check stories in progress** – every 15 min … daily
+- **Check complete stories** – never / daily / weekly / monthly
+- **No update for (then at most daily)** – 6 months / 1 year / 2 years
+- **Download new chapters right away** – otherwise you are only notified and the card shows **N online**
+- **Desktop notification for new chapters**
+
+Click **Save**.
+
+**Check right away:** Fanshelf icon in the Firefox toolbar → **Check now**.
+
+**Status line:** below the library toolbar you see e.g. *Checked 5 min ago · 40 stories · 2 with new
+chapters · 3 due*. If AO3 or FF.net was rate-limited or blocked by Cloudflare, it says *paused: FanFiction.net*
+– the crawler tries again after 30 minutes.
+
+**Stories deleted online** get a red **🗑 deleted online – only you have it** badge. Your copy stays.
+
+## 10. The library
+
+Open `http://127.0.0.1:7341/`.
+
+### 10.1 Toolbar
+
+| Element | What it does |
+|---|---|
+| Search box | Searches title, author, fandom and tags as you type |
+| **In text** | Switches to full-text search in all chapters (see 10.4) |
+| Download icon | **Download queue** |
+| Compass icon | **Discover** (section 15) |
+| Chart icon | **Statistics** (section 13) |
+| **Design** | Design (Classic / Arcane / Starlight), theme (light / sepia / dark) and effects, see 10.6 |
+| **Settings** | Crawler, backup, home network, privacy, language, import |
+
+### 10.2 Filters and sorting
+
+The filter row narrows the list: **All sites**, **All fandoms**, **All authors**, **All series** (or
+**Only parts of series**), **Any status** (Complete / In progress / Deleted online), **All shelves** (or
+**No shelf**), **Any rating** (★★★★★, 4+, 3+, **Unrated**), **Any reading state** (Unread / Reading / Read /
+Dropped), **favorites only**, **only with new chapters**.
+
+Sort by: **Recently added**, **Recently read**, **Recently updated**, **Title A–Z**, **Author A–Z**,
+**Length**, **Series & part**, **My rating**.
+
+The counter shows e.g. *120 of 165 stories · 9,800,000 words*.
+
+### 10.3 A story card
+
+Each card shows title, author, fandom, rating, tags, summary (click to expand), chapters, words and status.
+On the card you can:
+
+- **Read** / **Continue (ch. 7)** – open the reader,
+- download as EPUB,
+- **Original ↗** – open the story on AO3/FF.net,
+- set the **Reading state**,
+- mark as **Favorite** (heart),
+- rate it with 1–5 stars (click the same star again to remove the rating),
+- write **My note** – something you want to remember about the story,
+- put it on **Shelves** (several at once are possible),
+- **Delete** it (asks first).
+
+Clicking the author name opens the [author profile](#12-author-profiles); clicking a series badge
+(**Part 2/5 · Series name**) shows the series overview with all parts, including missing ones linked to AO3.
+
+### 10.4 Full-text search
+
+1. Tick **In text** next to the search box.
+2. Type your term. Several words must all appear; use “quotes” for an exact phrase.
+3. The result shows the hits with a short snippet (*12 matches in 4 stories*). A click opens the reader at
+   that chapter with the term highlighted.
+
+After the first start on an existing library, the search index is built in the background. Meanwhile you see
+*search index is being built (…), simple search meanwhile* – results still work, just slower.
+
+### 10.5 Shelves
+
+Shelves are your own collections (“To read on holiday”, “Comfort reads” …).
+
+- **Create / rename / delete:** shelf filter → **Manage shelves …** → enter a name in **New shelf …** →
+  **Create**. Deleting a shelf never deletes stories.
+- **Put a story on a shelf:** **Shelves** on the card → tick the shelves.
+
+### 10.6 Designs
+
+**Design** in the toolbar (also on the statistics page) opens a small panel with three designs. Each one has
+all three themes – **Light**, **Sepia** and **Dark** – so you get nine looks in total:
+
+| Design | Character |
+|---|---|
+| **Classic** | The calm, plain look Fanshelf always had. |
+| **Arcane** | Magical and medieval: parchment with a paper grain, gold double frames with corner flourishes, wax‑seal buttons, Cinzel headings and EB Garamond text. In the reader every chapter opens with an illuminated initial, scene breaks and chapter dividers become ornaments. Effects: golden motes (dark: embers) drifting upwards and a softly breathing candle glow. Light = parchment, Sepia = aged vellum, Dark = night library. |
+| **Starlight** | Night sky: a starry background with a small constellation, aurora colors, cards with a shimmering gradient edge, rounded buttons and the Outfit font. Effects: drifting aurora, twinkling stars and a shooting star now and then. Light = dawn, Sepia = dusk (both with soft floating lights instead of stars), Dark = midnight. |
+
+- **Animated effects** can be switched off with the checkbox in the same panel (or **Aa** → **Effects** in
+  the reader). They are switched off automatically if your system asks for reduced motion. In the reader they
+  are toned down so they don't distract from the text.
+- Design, theme and effects are stored **in this browser** (like the reader settings), so your phone can use a
+  different look than your PC. They apply to every page right away, without a flash of the old design.
+- The effects only move small layers (no repainting of the page), so they are light on the graphics card.
+- The fonts are bundled with Fanshelf (SIL Open Font License, see `web/fonts/OFL.txt`); nothing is loaded from
+  the internet.
+
+## 11. Reading
+
+Open a story with **Read** on its card.
+
+- **Navigation:** **← Previous** / **Next →** at the bottom, the chapter list at the top, or the ← → arrow
+  keys. **← Library** takes you back.
+- **Whole story (endless scroll):** the 📜 button in the top bar (or **Aa** → **View** → **Whole story**)
+  shows all chapters one below the other, separated by a divider with *Chapter N of M* and the chapter title.
+  Further chapters load as you scroll, in both directions, without moving the text you are reading. The chapter
+  list, the progress bar (now for the whole story), bookmarks and your saved position follow along. Click 📜
+  again (**Back to chapter view**) to return to one chapter per page – at the same place. Your choice is
+  remembered in this browser.
+- **Display (“Aa”):** design (Classic / Arcane / Starlight, see 10.6), effects on/off, theme (Light / Sepia / Dark), font, size, width (Narrow / Normal / Wide) and line
+  spacing (Tight / Normal / Loose). The settings are remembered.
+- **Progress** is saved automatically while you scroll. When you reach the end of the last chapter, the story
+  is marked as read.
+- **New chapters:** if chapters were added since your last visit, a banner says *3 new chapters since your
+  last visit* with **Read from chapter N**; the chapters are marked **new** in the table of contents. If you
+  had finished everything before, the reader continues with the new chapters automatically.
+- **Series:** at the end of a part you get **Continue with part N: Title →** (or a link to AO3 if that part
+  isn't saved).
+- **Bookmarks:** press **B** or open the 🔖 panel. Optionally select a passage first – it is saved as a quote.
+  Add a note and click **🔖 Bookmark here**. Bookmarks can be edited and deleted in the same panel.
+- **Images** from other servers are not loaded automatically (so the image host can't see when you read).
+  Click **🖼 Load image from {host}** to show one. To always load them: **Settings** → **Privacy** →
+  **always load**.
+
+## 12. Author profiles
+
+Click an author's name on a card (or open `http://127.0.0.1:7341/?author=NAME`). Above the filtered list you
+see the profile:
+
+- links to the author's AO3/FF.net pages (**also as:** lists pseuds and the name on the other site),
+- numbers: **Stories**, **Words**, **Status**, **Read**, **Series**, **Last update**,
+- **Frequent tags** – the author's top **Fandoms**, **Pairings** and **Genre & tags**. Clicking a tag filters
+  the author's stories by it; click again (or **✕ Clear tag filter**) to remove it.
+- **Available online:** click **Load work list**. The extension reads the author's complete work list and
+  shows *42 works online · 30 in your library · 10 missing · 2 with new chapters*. Every missing work appears
+  as a preview card with rating, warnings, pairings, characters, tags, summary, words and status, plus a
+  **Download** button. **Download all N** and **Update N** queue them in one go. **Reload** refreshes the list.
+
+**✕ Clear filter** closes the profile.
+
+## 13. Statistics
+
+Click the chart icon in the library (or open `/stats`). You find:
+
+- **Overview** – stories, chapters, words (compared with the whole Harry Potter series), total reading time,
+  words read, time already read, disk space, average length, authors, fandoms, series, favorites, average
+  rating, shelves and bookmarks.
+- **Your favorites** – favorite pairing, author, fandom, genre/tag and character. These are weighted: reading,
+  favoriting and good ratings count more than merely saving.
+- **Reading** – reading status, unread pile, recently opened, started but untouched for 30 days, new chapters
+  waiting.
+- **Composition** – source, status, rating, length.
+- **Most frequent** – pairings, authors, fandoms, tags, characters.
+- **Over time** – saved per month, published per year.
+- **Records** – longest stories, longest unread, oldest stories, best rated, deleted online.
+- **Storage & crawler** – database size, backups, data folder, largest stories, last crawler run.
+
+Hover over a bar to see details.
+
+## 14. Importing your AO3 and FF.net lists
+
+Bring your existing reading history into Fanshelf: **Settings** → **More** → **Import from AO3/FF.net …**
+(or open `/import`).
+
+1. Log in to AO3 and/or FF.net in Firefox. For the AO3 history, history must be enabled in your AO3
+   preferences.
+2. Choose a card:
+
+   | Card | Default effect |
+   |---|---|
+   | **AO3 history** | Takes over “last opened”; optionally sets a reading status |
+   | **AO3: Marked for later** | Puts the stories on the shelf **Later (AO3)** |
+   | **FF.net favorites** | Marks the stories as favorite |
+   | **FF.net follows** | Puts the stories on the shelf **Follows (FF.net)** |
+
+3. Click **Load list**. You see e.g. *250 found · 180 in your library · 70 missing*.
+4. Adjust the options: **Set reading status** (or **don't change**), **mark as favorite**, **Into shelf**, and
+   **queue missing ones (70)**.
+5. Click **Apply**.
+
+The reading state is **never downgraded** – a story you marked as *Read* stays *Read*.
+
+## 15. Discover: suggestions for you
+
+Open the compass icon in the library (or `/discover`).
+
+1. Under **Starting points** Fanshelf lists your favorite **Pairings**, **Tags** and **Fandoms** from your AO3
+   stories, weighted by what you read, favorite and rate. Pick up to a few of them.
+2. Set the filters: **complete only**, **at least words**, **sorted by** (kudos / hits / bookmarks / latest
+   updates) and **Pages per starting point**.
+3. Click **Find suggestions**. The extension searches the matching AO3 tag pages.
+4. You get preview cards (*120 found · 85 new to you · 35 you already have*). Stories found via several
+   starting points come first (**found via:** …). Download what you like.
+
+## 16. Reading on an e-reader or phone
+
+Fanshelf can make your library **readable** on your home network – for KOReader, Moon+ Reader or a phone
+browser.
+
+### 16.1 Switch it on
+
+1. **Settings** → **Reading on your home network (e-reader, phone)**.
+2. Tick **Enable read access on the home network (read-only, with password)**. Optionally change the
+   **Port** (default 7342) and tick **encrypted (HTTPS, self-signed certificate)**.
+3. Click **Save**. The settings now show the addresses (**In the browser**, OPDS), **User** and **Password**.
+
+What the home network access can and cannot do:
+
+- read only – nothing can be changed, deleted or downloaded from AO3; the one exception is your **reading
+  progress** while **Sync reading progress** is ticked (see 16.5),
+- always password-protected,
+- answers only devices on private networks (your Wi-Fi), never the internet.
+
+### 16.2 Firewall
+
+If your devices can't connect, allow the port in your firewall – **only** for your home network:
+
+```bash
+# ufw
+sudo ufw allow from 192.168.0.0/16 to any port 7342 proto tcp
+# firewalld
+sudo firewall-cmd --zone=home --add-port=7342/tcp --permanent && sudo firewall-cmd --reload
+```
+
+Adjust `192.168.0.0/16` to your network if needed.
+
+### 16.3 Add the catalog to your e-reader
+
+- **KOReader:** Search (magnifier) → **OPDS catalog** → **+** → enter the OPDS address from the settings,
+  user and password.
+- **Moon+ Reader:** **Net Library** → **Add** → OPDS address, user, password.
+- **Phone browser:** open the **In the browser** address and log in with user and password.
+
+The catalog offers lists (new, unread, reading, favorites, all), your shelves, fandoms and a search; each
+entry downloads as EPUB.
+
+### 16.4 HTTPS
+
+With HTTPS on, the browser warns about the certificate the first time. Compare the fingerprint shown under
+**Certificate (SHA-256)** in the settings and accept it. Some e-reader apps refuse self-signed certificates –
+then leave HTTPS off and use the access only in your own Wi-Fi.
+
+**Never open this port to the internet** (no port forwarding on the router). On the go, use a VPN into your
+home network (WireGuard, Tailscale).
+
+### 16.5 Syncing reading progress between PC, phone and e-reader
+
+With **Sync reading progress (reader on the home network, KOReader, Readest …)** ticked (it is on by default),
+Fanshelf keeps one reading position per story, no matter where you read:
+
+- **Phone browser at home:** the reader saves your position just like on the PC.
+- **Reading apps, also offline:** KOReader and apps that speak KOReader's sync protocol report their position
+  to Fanshelf. You can leave the house, keep reading without any connection, and the app reports the new
+  position once it reaches Fanshelf again (on your Wi-Fi or via VPN).
+
+**Which app on which device**
+
+| Device | App |
+|---|---|
+| Android | KOReader (built in), or Readest / Koodo Reader |
+| iPhone / iPad | Readest, Koodo Reader or Everbound (KOReader itself is not available for iOS) |
+| Kobo, PocketBook, Kindle (jailbroken) | KOReader |
+
+**Set it up in KOReader (once)**
+
+1. Add the OPDS catalog (16.3) and download the stories you want to take along **from that catalog**. Only
+   books downloaded from Fanshelf are recognized – a copy from elsewhere has a different fingerprint.
+2. Open a book, then **Tools** (wrench) → **Progress sync** → **Custom sync server** and enter the address
+   shown under **Sync server for reading apps** → **Server** in Fanshelf's settings, e.g.
+   `http://192.168.178.20:7342`.
+3. In the same menu choose **Register / Login** and then **Login** (not **Register**) with **User** and
+   **Password** from Fanshelf's settings.
+4. Optionally enable automatic sync in the same menu, so KOReader reports while you turn pages and asks
+   for the latest position when you open a book.
+
+**Other apps (Readest, Koodo Reader, Everbound):** look for **KOReader Sync** in the app's sync settings and
+enter the same server, user and password. Download the books through the app's OPDS feature (same OPDS
+address).
+
+**How conflicts are handled:** the position reported last wins. If you read on another device in between,
+the reader on the PC tells you when you open the story – e.g. *Continued on KOReader 2 h ago – you are at
+chapter 12 now.* – and offers **Back to chapter 9 (where you were here)**. In the other direction, your
+reading app gets Fanshelf's position when it asks (KOReader then asks whether to jump there, depending on its
+settings).
+
+**Good to know**
+
+- The chapter is always exact; the place within a chapter is matched to the paragraph.
+- Reaching the end of a complete story on the device marks it as **Read** in Fanshelf.
+- When a story gets new chapters, download it again from the catalog to read them on the device. The
+  position syncs with both the old and the new file.
+- The settings show which devices reported last (**Last reported: …**).
+- Don't want any of this? Untick **Sync reading progress** – then the home network access is strictly
+  read-only again.
+
+## 17. Backups and restoring
+
+**Automatic:** every day a copy `library-YYYY-MM-DD.db` is written to `~/.local/share/fanshelf/backups/`.
+The last 7 are kept.
+
+**Settings** → **Backup**:
+
+- **Back up automatically every day** – on/off
+- **Backups to keep** – 1 to 60
+- **Back up now** – immediately; the line below shows *Last backup: … · N kept*
+
+**Restore a backup:**
+
+```bash
+systemctl --user stop fanshelf
+cd ~/.local/share/fanshelf
+cp library.db library.db.before-restore          # keep the current state, just in case
+cp backups/library-2026-11-27.db library.db      # the backup you want
+rm -f library.db-wal library.db-shm             # remove leftovers of the old database
+systemctl --user start fanshelf
+```
+
+**Moving to a new computer:** copy the whole folder `~/.local/share/fanshelf/` (with the service stopped).
+Then open the library once so the extension connects – confirm the new connection in the popup if asked.
+
+## 18. Language
+
+**Settings** → **Language** → English or Deutsch → **Save**. The library reloads; the button on AO3/FF.net,
+the popup, notifications and EPUB labels switch as well.
+
+## 19. Cloudflare
+
+FF.net (and sometimes AO3) occasionally shows a Cloudflare check (“Just a moment…”). Fanshelf never bypasses
+it; it does what you would do by hand:
+
+1. The blocked page is opened in **a separate background tab**. Your own tabs are never reloaded.
+2. Usually Firefox passes the check on its own within seconds, and the download continues – FF.net from the
+   first missing chapter, so nothing is fetched twice. The button shows *Cloudflare check – reloading the page
+   (attempt 1/2) …*.
+3. If Cloudflare wants a click, a notification **Fanshelf: FanFiction.net needs a confirmation** appears after
+   about 45 seconds. Click it, confirm the check in the tab that comes to the front, and the download continues
+   by itself (it waits up to 5 minutes).
+4. The helper tab closes afterwards unless you are looking at it.
+
+Each download gets up to two such restarts. The crawler tries once silently and otherwise pauses the site for
+30 minutes.
+
+If it keeps failing: open FF.net in a normal tab, pass the check by hand, then click ↻ on the failed job.
+
+## 20. Updating Fanshelf
+
+- **Server:** replace or edit the files in the server folder. The service notices the change and restarts by
+  itself within a few seconds. Run `./install.sh` again only if the release notes say so.
+- **Extension:** temporary installation → **Reload** in `about:debugging`. Signed installation → raise the
+  version in `manifest.json`, run `npm run sign` again and install the new `.xpi`.
+- If the button says **Fanshelf server outdated**, the server is older than the extension: run `./install.sh`
+  in the server folder, then click the button to check again.
+
+See `CHANGELOG.md` for what changed in each version.
+
+## 21. Troubleshooting
+
+| Problem | Solution |
+|---|---|
+| The library doesn't open | `systemctl --user status fanshelf`. If it isn't running: `journalctl --user -u fanshelf -e` for the reason. If it fails because of hardening: `FANSHELF_HARDEN=0 ./install.sh`. |
+| No button on AO3/FF.net | The button only appears while the server is running and the extension is connected. Open the library once, check the popup. On FF.net use `www.fanfiction.net` – `m.fanfiction.net` isn't supported. |
+| **Extension not connected** in the library | Reload the library page. Check that the extension is installed and enabled. If the popup asks to confirm a new connection, choose **Connect**. |
+| **Fanshelf server outdated** | Run `./install.sh` in the server folder (it stops old processes, e.g. a leftover manual start). |
+| *This work is for registered users only* | Log in to AO3 in Firefox and retry (↻). |
+| *Cloudflare check could not be solved* | Open the site in a normal tab, pass the check, retry (↻). See section 19. |
+| *Too many requests* | AO3/FF.net is rate-limiting. Wait a while; the crawler pauses by itself for 30 minutes. |
+| Import says *Not logged in* | Log in to the site in Firefox and click **Load list** again. AO3 history: enable it in your AO3 preferences. |
+| Crawler doesn't run | It only runs while Firefox is open. Check **Settings** → **Look for new chapters automatically**. **Check now** in the popup forces a run. |
+| E-reader can't connect | Is read access enabled (address shown in settings)? Same Wi-Fi? Firewall port open (16.2)? With HTTPS: does the app accept self-signed certificates? Try without HTTPS. |
+| KOReader: *Unauthorized* / login fails | Use **Login**, not **Register**. User and password exactly as shown in the settings; **Sync reading progress** must be ticked. |
+| Reading position doesn't sync | Was the book downloaded from Fanshelf's OPDS catalog? Only those are recognized. Is the device on your Wi-Fi (or VPN)? With HTTPS on, some apps refuse the self-signed certificate – try without HTTPS. |
+| Full-text search finds nothing yet | The index is still being built after the first start – wait a few minutes. |
+| Port 7341 is taken by something else | `FANSHELF_PORT=7351 ./install.sh`, open the library at the new address and confirm the new connection in the extension popup. |
+| A story was deleted online | Nothing to do – your copy stays and is marked **deleted online**. |
+| Something broke after an update | Restore yesterday's backup (section 17) and report the problem with server and extension version. |
+
+Where to find logs:
+
+- Server: `journalctl --user -u fanshelf -e`
+- Extension: `about:debugging` → Fanshelf → **Inspect** → Console
+
+## 22. Keyboard shortcuts and handy addresses
+
+| Where | Key | Action |
+|---|---|---|
+| Reader | ← / → | Previous / next chapter (in **Whole story**: jump to it) |
+| Reader | B | Open bookmarks panel |
+
+| Address | Page |
+|---|---|
+| `http://127.0.0.1:7341/` | Library |
+| `http://127.0.0.1:7341/?author=NAME` | Library filtered to an author with profile |
+| `http://127.0.0.1:7341/read?id=N` | Reader for story N |
+| `http://127.0.0.1:7341/stats` | Statistics |
+| `http://127.0.0.1:7341/import` | Import |
+| `http://127.0.0.1:7341/discover` | Discover |
+| `http://127.0.0.1:7341/opds` | OPDS catalog |
+
+**Your data:** `~/.local/share/fanshelf/` – `library.db` (library), `config.json` (connection tokens – keep
+private), `backups/`, `tls/` (only with HTTPS).
+
+More background: [Security](SECURITY.md) · [Architecture](ARCHITECTURE.md) · [Changelog](../CHANGELOG.md)

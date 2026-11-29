@@ -1,0 +1,17 @@
+{
+  "name": "fanshelf-extension",
+  "version": "4.3.0",
+  "private": true,
+  "description": "Firefox extension for Fanshelf: download button and crawler for AO3 and FanFiction.net",
+  "scripts": {
+    "test": "node tests/test_parsers.js && node tests/test_crawler.js && node tests/test_cloudflare.js && node tests/test_e2e.js && node \"${FANSHELF_SERVER:-../../workspace_python/Fanshelf}/tests/test_authors.js\"",
+    "lint": "web-ext lint --ignore-files \"tests/**\" \"package*.json\" README.md",
+    "build": "web-ext build --overwrite-dest --ignore-files \"tests/**\" \"package*.json\" README.md",
+    "sign": "web-ext sign --channel=unlisted --ignore-files \"tests/**\" \"package*.json\" README.md",
+    "dev": "web-ext run --ignore-files \"tests/**\" \"package*.json\" README.md"
+  },
+  "devDependencies": {
+    "jsdom": "^24.0.0",
+    "web-ext": "^8.0.0"
+  }
+}

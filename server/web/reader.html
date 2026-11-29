@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="{{LANG}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="fs-app" content="fanshelf">
+<meta name="fs-token" content="{{TOKEN}}">
+<title>Fanshelf</title>
+<link rel="icon" href="/static/icon.svg">
+<link rel="stylesheet" href="/static/app.css">
+<link rel="stylesheet" href="/static/designs.css">
+<script src="/static/early.js"></script>
+</head>
+<body class="reader">
+<div id="progressbar"><div></div></div>
+<header class="readbar">
+  <a class="btn ghost" href="/" data-i18n="r.back" data-i18n-title="r.backTitle"></a>
+  <div class="readtitle"><b id="r-title"></b> <span id="r-author" class="muted"></span></div>
+  <select id="r-chapter" data-i18n-title="r.chapterSelect"></select>
+  <button class="btn ghost" id="r-mode-btn" aria-pressed="false">📜</button>
+  <button class="btn ghost" id="r-marks-btn" data-i18n-title="bm.title">🔖</button>
+  <button class="btn ghost" id="r-settings-btn" data-i18n-title="r.display">Aa</button>
+</header>
+
+<aside id="r-settings" class="panel" hidden>
+  <div class="row"><span data-i18n="r.mode"></span>
+    <div class="seg" id="s-mode"><button data-v="chapter" data-i18n="r.modeChapters"></button><button data-v="scroll" data-i18n="r.modeScroll"></button></div></div>
+  <div class="row"><span data-i18n="r.theme"></span>
+    <div class="seg" id="s-theme">
+      <button data-v="light" data-i18n="r.light"></button><button data-v="sepia" data-i18n="r.sepia"></button><button data-v="dark" data-i18n="r.dark"></button>
+    </div></div>
+  <div class="row"><span data-i18n="look.design"></span>
+    <div class="seg" id="s-design">
+      <button data-v="classic" data-i18n="look.classic"></button><button data-v="arcane" data-i18n="look.arcane"></button><button data-v="starlight" data-i18n="look.starlight"></button>
+    </div></div>
+  <div class="row"><span data-i18n="look.effectsShort"></span>
+    <div class="seg" id="s-fx"><button data-v="on" data-i18n="look.on"></button><button data-v="off" data-i18n="look.off"></button></div></div>
+  <div class="row"><span data-i18n="r.font"></span>
+    <div class="seg" id="s-font"><button data-v="serif">Serif</button><button data-v="sans">Sans</button></div></div>
+  <div class="row"><span data-i18n="r.size"></span>
+    <div class="seg"><button id="s-smaller">A−</button><span id="s-size"></span><button id="s-bigger">A+</button></div></div>
+  <div class="row"><span data-i18n="r.width"></span>
+    <div class="seg" id="s-width"><button data-v="narrow" data-i18n="r.narrow"></button><button data-v="normal" data-i18n="r.normal"></button><button data-v="wide" data-i18n="r.wide"></button></div></div>
+  <div class="row"><span data-i18n="r.lineHeight"></span>
+    <div class="seg" id="s-lh"><button data-v="1.45" data-i18n="r.tight"></button><button data-v="1.7" data-i18n="r.normal"></button><button data-v="1.95" data-i18n="r.loose"></button></div></div>
+</aside>
+
+<aside id="r-marks" class="panel marks-panel" hidden>
+  <div class="needs-write marks-add">
+    <q id="bm-quote" class="bm-quote" hidden></q>
+    <textarea id="bm-note" rows="2" maxlength="2000" data-i18n-placeholder="bm.notePh"></textarea>
+    <button class="btn primary small" id="bm-add" data-i18n="bm.add"></button>
+    <p class="muted small" data-i18n="bm.hint"></p>
+  </div>
+  <ol id="bm-list" class="bm-list"></ol>
+</aside>
+
+<main id="r-main">
+  <div id="r-new" class="new-banner" hidden></div>
+  <div id="r-sync" class="new-banner" hidden></div>
+  <section id="r-info" hidden></section>
+  <article id="r-content" class="prose"></article>
+  <div id="r-series-nav" class="series-nav" hidden></div>
+  <nav class="chapnav">
+    <button class="btn" id="r-prev" data-i18n="r.prev"></button>
+    <span id="r-pos" class="muted"></span>
+    <button class="btn" id="r-next" data-i18n="r.next"></button>
+  </nav>
+</main>
+
+<div id="toast" class="toast" hidden></div>
+<script src="/static/i18n.js"></script>
+<script src="/static/common.js"></script>
+<script src="/static/authors.js"></script>
+<script src="/static/reader.js"></script>
+</body>
+</html>
