@@ -525,7 +525,8 @@ cd server && python3 -m unittest discover -s tests     # Windows: py -m unittest
 cd extension && npm install && npm test                # parsers (jsdom + linkedom), crawler, Cloudflare, end-to-end, Chrome build
 ```
 
-Every push runs all tests on **Linux, Windows and macOS** with Python 3.9, 3.10 and 3.13 (GitHub Actions), plus a real
+Every push runs all tests on **Linux and Windows** with Python 3.9, 3.10 and 3.13 and on **macOS** with 3.13 (GitHub
+Actions; macOS doesn't hold back a release when GitHub has no runner free), plus a real
 run of the Windows installer: autostart shortcut, automatic restart after a code change and uninstall. The Chrome
 build is made and tested on every push as well (a service worker without a DOM, as in Chrome); the zip is kept as a
 build artifact.

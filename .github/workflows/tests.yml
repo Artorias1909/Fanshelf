@@ -12,7 +12,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        os: [ubuntu-latest, windows-latest]
         python: ["3.10", "3.13"]
         include:
           - os: ubuntu-22.04        # oldest supported Python; newer runner images no longer ship 3.9
@@ -22,6 +22,22 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: ${{ matrix.python }}
+      - name: Unit and server tests
+        working-directory: server
+        run: python -m unittest discover -s tests -v
+
+  # macOS on its own: GitHub's macOS runners are often short (jobs wait for hours or are dropped). It still runs and
+  # shows up, but a missing runner neither fails the workflow nor holds back a release.
+  server-macos:
+    name: Server · macos-latest · Python 3.13
+    runs-on: macos-latest
+    continue-on-error: true
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
       - name: Unit and server tests
         working-directory: server
         run: python -m unittest discover -s tests -v
