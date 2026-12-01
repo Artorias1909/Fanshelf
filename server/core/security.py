@@ -36,11 +36,12 @@ def secure_data_dir(data_dir):
             _chmod(os.path.join(root, name), 0o600)
 
 
-def is_private_client(addr):
+def is_private_client(addr, allow_cgnat=False):
     """Does the request come from a private network (or from this computer)?
 
     Allowed: private ranges (RFC 1918, fc00::/7), loopback, link-local. Not allowed: public addresses and
-    the carrier-grade NAT range 100.64.0.0/10 (other customers of the same provider can sit there).
+    the carrier-grade NAT range 100.64.0.0/10 (other customers of the same provider can sit there) – unless
+    ``allow_cgnat``: the main server in network mode (password login) allows it, because Tailscale uses it.
     """
     try:
         ip = ipaddress.ip_address(addr.split("%")[0])
@@ -49,7 +50,7 @@ def is_private_client(addr):
     if isinstance(ip, ipaddress.IPv6Address) and ip.ipv4_mapped:
         ip = ip.ipv4_mapped
     if ip in _CGNAT:
-        return False
+        return allow_cgnat
     return ip.is_private or ip.is_loopback or ip.is_link_local
 
 

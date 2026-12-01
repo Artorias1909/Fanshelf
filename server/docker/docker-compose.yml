@@ -1,0 +1,27 @@
+# Fanshelf on a home server: open http://<server-ip>:7341 in any browser and log in.
+# Saving stories needs the browser extension on a PC/Mac, connected to this address
+# (extension popup → “Connect to a server …”). Details: docs/USER_GUIDE.md, “Fanshelf on a home server”.
+#
+#   cp docker/docker-compose.yml docker-compose.yml   (or use it from here with -f)
+#   docker compose up -d --build
+#   docker compose exec fanshelf python3 fanshelf.py --set-password     # once: your login password
+#
+# Keep port 7341 inside your home network (no port forwarding on the router) – for on the go use a VPN
+# such as WireGuard or Tailscale.
+services:
+  fanshelf:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile
+    image: fanshelf:local
+    container_name: fanshelf
+    user: "${PUID:-1000}:${PGID:-1000}"
+    environment:
+      - TZ=${TZ:-Europe/Berlin}
+      # - FANSHELF_PASSWORD=...   # alternative to --set-password (min. 8 characters; stored as a hash)
+    volumes:
+      - ./data:/data
+    ports:
+      - "7341:7341"   # the app (login required)
+      - "7342:7342"   # optional: read-only access for e-readers/OPDS (switch on in the settings)
+    restart: unless-stopped

@@ -21,3 +21,10 @@ button:disabled { opacity: .5; cursor: default; }
 
 .pair { border: 1px solid #d0741e; background: #fff4e8; border-radius: 8px; padding: .5rem .6rem; margin-bottom: .6rem; }
 .pair p { margin: 0 0 .4rem; }
+.server-link { margin-top: 8px; text-align: center; font-size: 12px; }
+.server-link a { color: inherit; opacity: .75; }
+/* connect page (opened as a tab) */
+body.connect { width: auto; max-width: 30rem; margin: 3rem auto; padding: 1.4rem; font-size: 14px; }
+body.connect input { font: inherit; width: 100%; box-sizing: border-box; padding: 7px 9px; border: 1px solid #e4ddd1; border-radius: 8px; margin: 4px 0 8px; }
+body.connect .msg { margin-top: 10px; }
+body.connect .err { color: #c0392b; }

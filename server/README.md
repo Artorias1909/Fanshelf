@@ -98,12 +98,21 @@ Detailed instructions, including the extension and troubleshooting: [User Guide]
 - **Language:** English or German for library, reader, EPUB labels and the extension.
 - **EPUB export** (EPUB 3 with NCX fallback) with title page and all metadata.
 
+## On a home server
+
+Fanshelf also runs on an always-on machine (`docker/docker-compose.yml`, `--host 0.0.0.0`): open
+`http://<server-ip>:7341` on any device, log in with your password, read – on the iPhone also as a home-screen
+app with swipe gestures. The extensions on your PC and Mac connect to it (popup → **Connect to a server …**) and
+do the downloading and crawling; phones can mark stories to **fetch later**. Setup:
+[User Guide 3.5](docs/USER_GUIDE.md#35-on-a-home-server-docker).
+
 ## Data & security
 
 - Everything lives in `~/.local/share/fanshelf/` (Windows: `%LOCALAPPDATA%\Fanshelf`): `library.db`, `config.json` (tokens) and `backups/`
   (daily backups). Restore: stop the service (`systemctl --user stop fanshelf`), copy the backup you want to
   `library.db`, start the service.
-- The server listens on `127.0.0.1` only. The optional home-network access is a separate server on port
+- The server listens on `127.0.0.1` only (except in network mode on a home server: password login, private
+  networks and VPNs only). The optional home-network access is a separate server on port
   7342: read-only, password-protected, private networks only, no write token in its pages, optional HTTPS.
   **Fanshelf does not belong on the internet** – no port forwarding on your router; use a VPN into your home
   network when you are away.

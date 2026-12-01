@@ -1,7 +1,23 @@
 # Changelog
 
 Server (`workspace_python/Fanshelf`) and extension (`workspace_firefox_addons/Fanshelf`) have their own version
-numbers; where possible they are kept in step (server 4.8.0, extension 4.6.0).
+numbers; where possible they are kept in step (server 4.9.0, extension 4.7.0).
+
+## 4.9.0 (server) / 4.7.0 (extension) – Home server, phones
+
+- **Network mode for a home server:** `--host 0.0.0.0` (or `FANSHELF_HOST`) – open `http://<server-ip>:7341` on
+  any device and log in (password via `--set-password` or `FANSHELF_PASSWORD`, stored as a PBKDF2 hash; sessions
+  for 180 days; 8 failed attempts per 10 minutes → blocked). Only private networks and VPNs (incl. Tailscale)
+  are answered. Docker files in `docker/`. No browser is needed on the server.
+- **Extension: Connect to a server …** in the popup – enter the address, allow access, the extension pairs with
+  that server only. **Fanshelf on this computer** goes back. The crawler takes turns between several computers
+  (one at a time for 15 minutes); **Settings → Server & devices** lists the connected browsers.
+- **Fetch later:** from a phone (or anywhere without the extension) paste a story link into the search or use
+  `/add` (bookmarklet, iOS shortcut); the next PC/Mac with the extension downloads it. A **To fetch later** row
+  in the library shows what is waiting and why something failed. A preview that can't load offers it too.
+- **Phones:** home-screen app (web manifest, icons, safe areas for notch and home bar); popovers and the reader's
+  **Aa** panel fit the screen; chapter footer with big buttons. **Reader gestures:** swipe sideways for the
+  next/previous chapter, tap the screen edge to turn a page (**Aa → Swipe & tap**).
 
 ## 4.8.0 (server) – Tidier library, refactoring
 

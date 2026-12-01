@@ -168,6 +168,13 @@ Start Fanshelf and open the library (`http://127.0.0.1:7341`) once in the browse
 the server address and token there and connects automatically. Afterwards a green dot appears in the library
 and the extension popup says “Connected to 127.0.0.1:7341”.
 
+**Fanshelf on a home server:** popup → **Connect to a server …** → enter the server's address (e.g.
+`192.168.2.42`; port 7341 is added) → allow access when the browser asks. The library opens; log in there and the
+extension pairs itself – only with that address (the permission is optional and asked for exactly that origin;
+`pair.js` is registered there at runtime). The extension then also downloads stories marked **to fetch later**
+on other devices, and takes turns with other computers for the crawler. **Fanshelf on this computer** switches
+back.
+
 ## Chrome
 
 One codebase, two manifests. `scripts/build-chrome.js` copies the sources unchanged into `dist/chrome` and adds:

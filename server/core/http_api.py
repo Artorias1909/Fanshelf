@@ -15,7 +15,7 @@ from http.server import BaseHTTPRequestHandler
 from pathlib import Path
 from urllib.parse import parse_qs, quote, urlparse
 
-from . import VERSION, backup, opds, taste, updates
+from . import VERSION, auth, backup, opds, security, taste, updates
 from .epub import build_epub, safe_filename
 from .errors import NotFound
 from .db import Library
@@ -28,6 +28,9 @@ GZIP_MIN = 4096
 GZIP_TYPES = ("application/json", "text/", "application/atom+xml", "application/opensearchdescription+xml")
 STATIC_TYPES = {".css": "text/css; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".woff2": "font/woff2",
                 ".svg": "image/svg+xml", ".png": "image/png", ".ico": "image/x-icon"}
+#: network mode: reachable without login
+PUBLIC_PATHS = {"/login", "/api/login", "/api/health", "/manifest.webmanifest"}
+SESSION_COOKIE = "fanshelf_session"
 PAGE_CSP = ("default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; "
             "img-src * data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
 
@@ -66,6 +69,9 @@ class Handler(BaseHTTPRequestHandler):
     port: int = 0
     quiet = False
     readonly = False      # True on the home network server: pages get no write token
+    network = False       # network mode (``--host 0.0.0.0``): reachable from other devices, login required
+    password_hash = ""    # network mode: the app password (``core/auth.py``)
+    login_guard = auth.LoginGuard()
 
     # ------------------------------------------------------------------ infrastructure
     def log_message(self, fmt, *args):
@@ -74,7 +80,11 @@ class Handler(BaseHTTPRequestHandler):
             sys.stderr.write("[fanshelf] %s - %s\n" % (self.address_string(), fmt % args))
 
     def _host_ok(self):
-        """Protection against DNS rebinding: only local host names with our port."""
+        """Protection against DNS rebinding: only local host names with our port.
+
+        In network mode any host name is fine: every request needs the login (session cookie) or the token."""
+        if self.network:
+            return True
         host = (self.headers.get("Host") or "").lower()
         return host in {f"127.0.0.1:{self.port}", f"localhost:{self.port}", f"[::1]:{self.port}"}
 
@@ -123,10 +133,37 @@ class Handler(BaseHTTPRequestHandler):
             raise ValueError("JSON object expected")
         return data
 
+    def _cookie(self, name):
+        for part in (self.headers.get("Cookie") or "").split(";"):
+            k, _, v = part.strip().partition("=")
+            if k == name:
+                return v
+        return ""
+
+    def _logged_in(self):
+        """Network mode: a valid login session (cookie). Locally there is no login."""
+        return not self.network or self.lib.check_session(self._cookie(SESSION_COOKIE))
+
     def _guard(self, method):
-        """Allow the request at all? Answers itself and returns False if not."""
+        """Allow the request at all? Answers itself and returns False if not.
+
+        Network mode: everything except the login, static files and the health check needs a login session
+        or the token (the extensions); pages without login redirect to /login."""
         if not self._host_ok():
             self._err(403, "host not allowed")
+            return False
+        if self.network:
+            # never answer the internet, even if a router forwards the port by mistake
+            if not security.is_private_client(self.client_address[0], allow_cgnat=True):
+                self._err(403, "only reachable from the home network or a VPN")
+                return False
+            path = urlparse(self.path).path
+            if path in PUBLIC_PATHS or path.startswith("/static/") or self._logged_in() or self._authorized():
+                return True
+            if method == "GET" and not path.startswith("/api/") and not path.startswith("/opds"):
+                self._send(303, b"", headers={"Location": "/login?next=" + quote(self.path, safe="")})
+            else:
+                self._err(401, "login required", "login")
             return False
         return True
 
@@ -188,6 +225,8 @@ class Handler(BaseHTTPRequestHandler):
         cfg = self.lib.get_settings()
         lang = cfg["language"]
         html = (WEB_DIR / name).read_text("utf-8").replace("{{TOKEN}}", "" if self.readonly else self.token).replace("{{LANG}}", lang)
+        if self.network:    # the interface shows "Log out" (and knows it isn't on 127.0.0.1)
+            html = html.replace('<meta name="fs-token"', '<meta name="fs-network" content="1">\n<meta name="fs-token"', 1)
         if self.readonly:   # the interface hides editing (common.js → <html class="readonly">)
             extra = '<meta name="fs-readonly" content="1">\n'
             if cfg.get("lan_sync"):   # the reader may still save the reading progress
@@ -219,6 +258,27 @@ class Handler(BaseHTTPRequestHandler):
     def page_reader(self, query):
         """Reader; the story comes from ``?id=``."""
         self._page("reader.html")
+
+    @route("GET", r"/login")
+    def page_login(self, query):
+        """Login (network mode); locally straight to the library."""
+        if not self.network or self._logged_in():
+            return self._send(303, b"", headers={"Location": "/"})
+        html = (WEB_DIR / "login.html").read_text("utf-8").replace("{{LANG}}", self.lib.get_settings()["language"])
+        if not self.password_hash:
+            html = html.replace('<meta name="fs-nopassword" content="0">', '<meta name="fs-nopassword" content="1">')
+        self._send(200, html, "text/html; charset=utf-8", {"Content-Security-Policy": PAGE_CSP})
+
+    @route("GET", r"/add")
+    def page_add(self, query):
+        """"To fetch later" from a phone: /add?url=<story link> (bookmarklet, iOS shortcut, share)."""
+        self._page("add.html")
+
+    @route("GET", r"/manifest\.webmanifest")
+    def manifest(self, query):
+        """Web app manifest: "Add to Home Screen" opens Fanshelf like an app (no browser bar)."""
+        self._send(200, json.dumps(WEB_MANIFEST, ensure_ascii=False), "application/manifest+json; charset=utf-8",
+                   {"Cache-Control": "max-age=86400"})
 
     @route("GET", r"/static/((?:fonts/)?[A-Za-z0-9_-][A-Za-z0-9_.-]*)")
     def static(self, name, query):
@@ -657,13 +717,90 @@ class Handler(BaseHTTPRequestHandler):
         self.lib.set_state("update_notice", time.time())
         self._send(200, updates.status(self.lib, VERSION, APP_DIR))
 
+    # ------------------------------------------------------------------ network mode: login, devices, fetch later
+    @route("POST", r"/api/login", auth=False)
+    def login(self, query):
+        """``{password}`` → session cookie (network mode). Failed attempts are limited per address."""
+        if not self.network:
+            return self._send(200, {"ok": True})
+        addr = self.client_address[0]
+        if self.login_guard.blocked(addr):
+            return self._err(429, "too many attempts", "login_blocked")
+        p = self._json_body()
+        if not self.password_hash:
+            return self._err(403, "no password set", "no_password")
+        if not auth.verify_password(str(p.get("password") or ""), self.password_hash):
+            self.login_guard.fail(addr)
+            time.sleep(1)
+            return self._err(403, "wrong password", "wrong_password")
+        self.login_guard.ok(addr)
+        value = self.lib.create_session(self.headers.get("User-Agent"))
+        secure = "; Secure" if (self.headers.get("X-Forwarded-Proto") or "").lower() == "https" else ""
+        self._send(200, {"ok": True}, headers={"Set-Cookie": f"{SESSION_COOKIE}={value}; Path=/; HttpOnly; "
+                                                             f"SameSite=Lax; Max-Age={180 * 86400}{secure}"})
+
+    @route("POST", r"/api/logout")
+    def logout(self, query):
+        self.lib.end_session(self._cookie(SESSION_COOKIE))
+        self._send(200, {"ok": True}, headers={"Set-Cookie": f"{SESSION_COOKIE}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0"})
+
+    @route("GET", r"/api/devices")
+    def devices(self, query):
+        """Extensions that reported in (name, version, last seen) – and whether this is network mode."""
+        self._send(200, {"network": self.network, "devices": self.lib.list_devices()})
+
+    @route("DELETE", r"/api/devices/([A-Za-z0-9_-]+)")
+    def device_forget(self, did, query):
+        self.lib.forget_device(did)
+        self._send(200, {"ok": True})
+
+    @route("GET", r"/api/wishlist")
+    def wishlist(self, query):
+        """Story links to fetch later (oldest first); the extensions download them."""
+        self._send(200, self.lib.wishlist())
+
+    @route("POST", r"/api/wishlist")
+    def wishlist_add(self, query):
+        """``{url, title?, source?}`` → ``{site, sid, added}`` or ``{site, sid, saved_id}`` (already saved)."""
+        p = self._json_body()
+        self._send(200, self.lib.wishlist_add(p.get("url"), p.get("title"), p.get("source")))
+
+    @route("DELETE", r"/api/wishlist/(ao3|ffnet)/(\d+)")
+    def wishlist_remove(self, site, sid, query):
+        self._send(200, {"ok": self.lib.wishlist_remove(site, sid)})
+
+    @route("POST", r"/api/wishlist/(ao3|ffnet)/(\d+)/failed")
+    def wishlist_failed(self, site, sid, query):
+        """An extension couldn't download it: ``{error}`` (it stays on the list)."""
+        self.lib.wishlist_failed(site, sid, self._json_body().get("error"))
+        self._send(200, {"ok": True})
+
+    @route("POST", r"/api/crawl/lease")
+    def crawl_lease(self, query):
+        """``{device}`` → ``{ok, holder}``: only one device runs the crawler at a time."""
+        self._send(200, self.lib.crawl_lease(self._json_body().get("device")))
+
     @route("POST", r"/api/extension/ping")
     def extension_ping(self, query):
-        """Sign of life from the extension; the answer contains the version and settings (e.g. language)."""
+        """Sign of life from the extension (``{device: {id, name, version}}``); the answer contains the version
+        and settings (e.g. language)."""
         self.lib.set_state("extension_seen", time.time())
+        try:
+            self.lib.device_seen(self._json_body().get("device"))
+        except ValueError:
+            pass                                    # older extensions send no body
         self._send(200, {"ok": True, "version": VERSION, "settings": self.lib.get_settings()})
 
 
+
+#: web app manifest (``/manifest.webmanifest``)
+WEB_MANIFEST = {
+    "name": "Fanshelf", "short_name": "Fanshelf", "start_url": "/", "scope": "/", "display": "standalone",
+    "background_color": "#f5f1ea", "theme_color": "#7a2e2e",
+    "icons": [{"src": "/static/icon-192.png", "sizes": "192x192", "type": "image/png"},
+              {"src": "/static/icon-512.png", "sizes": "512x512", "type": "image/png"},
+              {"src": "/static/icon.svg", "sizes": "any", "type": "image/svg+xml"}],
+}
 
 #: the home network manager (``lan_server.LanManager``), set in ``main``.
 LAN = None

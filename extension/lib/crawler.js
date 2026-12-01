@@ -40,7 +40,7 @@
    * @param {{load: (requests:object[]) => Promise<{items, errors}>, notify: (search, n:number) => void}} [deps.searches]
    *        saved searches: load their lists (background.js discover) and report new hits
    */
-  function create({ api, fetchImpl, queue, getSettings, storage, notify, version, recover = null, searches = null }) {
+  function create({ api, fetchImpl, queue, getSettings, storage, notify, version, recover = null, searches = null, lease = null }) {
     const st = { running: false, progress: null, pausedUntil: { ao3: 0, ffnet: 0 }, lastReport: null };
     const jitter = () => GAP_MS[0] + Math.random() * (GAP_MS[1] - GAP_MS[0]);
 
@@ -152,6 +152,8 @@
       if (queue.busy() && !manual) return;
       const settings = await getSettings();
       if (!settings || (!settings.crawl_enabled && !manual)) return;
+      // several devices at one server (network mode): only the one holding the lease checks
+      if (lease && !manual && !(await lease())) return;
       st.running = true;
       const report = { started: Date.now() / 1000, checked: 0, updated: 0, errors: 0, paused: [], version };
       const updates = [];

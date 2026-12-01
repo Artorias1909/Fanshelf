@@ -25,10 +25,11 @@
     showing = null;
     if (text.length < 2) { box.hidden = true; return box.replaceChildren(); }
     const ref = storyRef(text);
+    const site = ref && (ref.site === "ao3" ? "AO3" : "FF.net");
     box.hidden = false;
     box.replaceChildren(h("div", { class: "on-offer" },
       h("button", { type: "button", class: "btn small", onclick: () => search() },
-        ref ? t("on.openRef", { site: ref.site === "ao3" ? "AO3" : "FF.net", sid: ref.sid }) : t("on.offer", { q: text })),
+        ref ? t(Ext.available() ? "on.openRef" : "on.wish", { site, sid: ref.sid }) : t("on.offer", { q: text })),
       h("span", { class: "muted small" }, t("on.enter"))));
   }
 
@@ -36,6 +37,7 @@
     const text = q.value.trim();
     if (text.length < 2) return;
     const ref = storyRef(text);
+    if (ref && !Ext.available()) return wish(text);        // phone: no extension here → a PC/Mac fetches it later
     if (ref) return void open(PreviewCard.readUrl(ref), "_blank", "noopener");
     const my = ++seq;
     showing = text;
@@ -58,6 +60,15 @@
     const get = PreviewCard.downloadButton(it);
     return PreviewCard.render(it, { kind: "missing", action: get,
       extra: hiddenWhy ? h("div", { class: "muted small dc-why" }, "⊘ " + hiddenWhy) : null });
+  }
+
+  /** "To fetch later" (network mode on a phone): the server keeps the link, an extension downloads it. */
+  async function wish(url) {
+    try {
+      const r = await api("POST", "/api/wishlist", { url, source: "search" });
+      toast(r.saved_id ? t("add.have") : r.added ? t("add.ok") : t("add.already"));
+      q.value = ""; q.dispatchEvent(new Event("input"));
+    } catch (e) { toast(t("err.generic", { e: e.message })); }
   }
 
   /** Results: each site's best first (AO3 1, FF.net 1, AO3 2 …), without what you have; hidden ones folded. */

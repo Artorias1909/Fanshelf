@@ -583,3 +583,45 @@ body.previewing #r-save { white-space: nowrap; }
 .update-bar .upd-banner { margin: 0 0 .5rem; }
 .update-bar .upd-banner span { flex: 1 1 20rem; }
 .update-bar .upd-new { border-color: var(--accent); }
+/* network mode: login, "to fetch later" */
+.login-page { min-height: 100vh; display: flex; align-items: flex-start; justify-content: center; }
+.login-box { width: min(26rem, 100% - 2rem); margin-top: 14vh; padding: 1.6rem; background: var(--surface);
+  border: 1px solid var(--line); border-radius: 16px; }
+.login-box .brand { margin: 0 0 1.2rem; font-size: 1.6rem; display: flex; align-items: center; gap: .5rem; }
+.login-box form { display: grid; gap: .6rem; }
+.login-box input { font-size: 1.05rem; padding: .6em .7em; }
+.login-box pre { white-space: pre-wrap; word-break: break-all; font-size: .8rem; background: var(--bg); padding: .6rem; border-radius: 8px; }
+.add-state { font-size: 1.05rem; margin: 0 0 1rem; }
+.add-state.ok { color: var(--ok, #2e7d4f); }
+.add-links { display: flex; gap: .5rem; flex-wrap: wrap; margin-top: 1rem; }
+.add-help { margin-top: 1.2rem; }
+.srv-devices { list-style: none; padding: 0; margin: .3rem 0 .6rem; display: grid; gap: .3rem; }
+.srv-devices li { display: flex; align-items: center; gap: .5rem; flex-wrap: wrap; }
+.srv-devices li button { margin-left: auto; }
+.wl-hint { margin: -.2rem 0 .4rem; }
+
+/* ---------- phones ---------- */
+@media (max-width: 640px) {
+  /* popovers and reader panels span the screen instead of hanging off the left edge */
+  .topbar .qwrap, .topbar .look-wrap { position: static; }
+  .popover, .look-pop { position: absolute; left: .5rem; right: .5rem; width: auto; max-height: 75vh; }
+  .panel { left: .5rem; right: .5rem; top: 3.2rem; max-width: none; width: auto; max-height: calc(100vh - 4rem); overflow: auto; }
+  .panel .row { flex-wrap: wrap; gap: .35rem .8rem; }
+  .readbar { padding-left: max(.6rem, env(safe-area-inset-left)); padding-right: max(.6rem, env(safe-area-inset-right)); gap: .4rem; }
+  .readbar .btn { min-height: 40px; }
+  .readbar .readtitle { display: none; }
+  /* chapter footer: position on its own line, the two buttons below side by side */
+  .chapnav { flex-wrap: wrap; gap: .6rem; }
+  .chapnav #r-pos { order: -1; flex-basis: 100%; text-align: center; }
+  .chapnav .btn { flex: 1 1 0; min-height: 44px; }
+  .card .btn, .icon-btn { min-height: 40px; }
+  /* sideways swipes change the chapter (reader.js) – the browser must not take them for "back" */
+  body.reader.gestures #r-content { touch-action: pan-y pinch-zoom; }
+  html:has(body.reader.gestures) { overscroll-behavior-x: none; }
+}
+/* installed as a home-screen app: keep clear of the notch and the home bar */
+@supports (padding: env(safe-area-inset-top)) {
+  .topbar { padding-top: max(.7rem, env(safe-area-inset-top)); }
+  .readbar { padding-top: max(.5rem, env(safe-area-inset-top)); }
+  body { padding-bottom: env(safe-area-inset-bottom); }
+}

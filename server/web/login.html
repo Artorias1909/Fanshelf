@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="{{LANG}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="fs-nopassword" content="0">
+<title>Fanshelf – Anmelden</title>
+<link rel="icon" href="/static/icon.svg">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/static/icon-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Fanshelf">
+<meta name="theme-color" content="#f5f1ea">
+<link rel="stylesheet" href="/static/app.css">
+<link rel="stylesheet" href="/static/designs.css">
+<script src="/static/early.js"></script>
+</head>
+<body class="lib login-page">
+<main class="login-box">
+  <h1 class="brand"><img src="/static/icon.svg" alt="" width="34" height="34"> Fanshelf</h1>
+  <form id="login-form">
+    <label for="pw" data-i18n="login.password"></label>
+    <input id="pw" type="password" autocomplete="current-password" required autofocus>
+    <button class="btn primary" data-i18n="login.go"></button>
+    <p id="login-err" class="err small" role="alert" hidden></p>
+  </form>
+  <div id="login-nopw" class="muted small" hidden>
+    <p data-i18n="login.noPw"></p>
+    <pre>docker compose exec fanshelf python3 fanshelf.py --set-password</pre>
+    <p data-i18n="login.noPwEnv"></p>
+  </div>
+</main>
+<script src="/static/i18n.js"></script>
+<script src="/static/login.js"></script>
+</body>
+</html>

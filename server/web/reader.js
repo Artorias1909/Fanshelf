@@ -95,7 +95,7 @@
   }
 
   // ---------- display ----------
-  const prefs = Object.assign({ font: "serif", size: 19, width: "normal", lh: "1.7", mode: "chapter" }, store("fs-reader", {}));
+  const prefs = Object.assign({ font: "serif", size: 19, width: "normal", lh: "1.7", mode: "chapter", gestures: "on" }, store("fs-reader", {}));
   const scrollMode = () => prefs.mode === "scroll";
   /** Apply and store the reading settings (font, size, width, line spacing, view). */
   function applyPrefs() {
@@ -108,7 +108,8 @@
     $("s-size").textContent = prefs.size + " px";
     const mark = (id, v) => $(id).querySelectorAll("button").forEach(x => x.classList.toggle("on", x.dataset.v === String(v)));
     mark("s-theme", FS.getTheme()); mark("s-design", FS.getDesign()); mark("s-fx", FS.getEffects() ? "on" : "off"); mark("s-font", prefs.font); mark("s-width", prefs.width); mark("s-lh", prefs.lh);
-    mark("s-mode", prefs.mode);
+    mark("s-mode", prefs.mode); mark("s-gest", prefs.gestures);
+    b.classList.toggle("gestures", prefs.gestures !== "off");
     b.classList.toggle("mode-scroll", scrollMode());
     const mb = $("r-mode-btn");
     mb.classList.toggle("on", scrollMode());
@@ -124,6 +125,7 @@
   seg("s-width", v => (prefs.width = v));
   seg("s-lh", v => (prefs.lh = v));
   seg("s-mode", v => setMode(v));
+  seg("s-gest", v => (prefs.gestures = v));
   $("r-mode-btn").onclick = () => { setMode(scrollMode() ? "chapter" : "scroll"); applyPrefs(); };
   $("s-smaller").onclick = () => { prefs.size = Math.max(13, prefs.size - 1); applyPrefs(); };
   $("s-bigger").onclick = () => { prefs.size = Math.min(30, prefs.size + 1); applyPrefs(); };
@@ -671,6 +673,35 @@
     else if (e.key === "ArrowLeft" && cur > 0) show(cur - 1);
   });
 
+  // ---------- touch: swipe for the next/previous chapter, tap the edge to turn a page ----------
+  // Only for fingers (not mouse or pen), and never on links, buttons, open panels or while selecting text.
+  let touch = null;
+  const gesturesOn = () => prefs.gestures !== "off";
+  const ignoreTouch = el => el.closest("a, button, input, select, textarea, summary, .panel, .readbar, .chapnav, details");
+  addEventListener("touchstart", e => {
+    touch = null;
+    if (!gesturesOn() || e.touches.length !== 1 || ignoreTouch(e.target)) return;
+    const p = e.touches[0];
+    touch = { x: p.clientX, y: p.clientY, t: Date.now(), sy: scrollY };
+  }, { passive: true });
+  addEventListener("touchend", e => {
+    const s = touch; touch = null;
+    if (!s || !story || e.changedTouches.length !== 1) return;
+    const p = e.changedTouches[0], dx = p.clientX - s.x, dy = p.clientY - s.y, dt = Date.now() - s.t;
+    if (String(getSelection() || "").trim()) return;                       // selecting text
+    if (Math.abs(dx) > 70 && Math.abs(dy) < Math.abs(dx) * 0.5 && dt < 700) {
+      if (dx < 0 && cur < story.chapter_count - 1) show(cur + 1);
+      else if (dx > 0 && cur > 0) show(cur - 1);
+      return;
+    }
+    // a short tap without moving: the outer fifth of the screen turns one page
+    if (Math.abs(dx) < 10 && Math.abs(dy) < 10 && dt < 350 && Math.abs(scrollY - s.sy) < 5) {
+      const edge = innerWidth * 0.2, page = innerHeight - 80;
+      if (p.clientX > innerWidth - edge) { e.preventDefault(); scrollBy({ top: page, behavior: "smooth" }); }
+      else if (p.clientX < edge) { e.preventDefault(); scrollBy({ top: -page, behavior: "smooth" }); }
+    }
+  });
+
   /** Load the story, build the table of contents and continue at the last reading position. */
   async function init() {
     if (!storyId && !pv) { location.href = "/"; return; }
@@ -682,7 +713,18 @@
       $("r-save").hidden = FS.readonly;
       $("r-save").onclick = savePreview;
       try { story = await loadPreviewStory(Math.max(0, (parseInt(params.get("ch"), 10) || 1) - 1)); }
-      catch (e) { fail(e.message); return; }
+      catch (e) {
+        fail(e.message);
+        if (!Ext.available() && !FS.readonly) {           // e.g. on the phone: let a PC/Mac fetch it later
+          const url = pv.site === "ao3" ? `https://archiveofourown.org/works/${pv.sid}` : `https://www.fanfiction.net/s/${pv.sid}/1/`;
+          document.body.append(h("p", { style: "padding:0 2rem" }, h("button", { class: "btn primary", onclick: async ev => {
+            ev.target.disabled = true;
+            try { const r = await api("POST", "/api/wishlist", { url, source: "reader" }); ev.target.textContent = r.saved_id ? t("add.have") : t("add.ok"); }
+            catch (err) { ev.target.disabled = false; toast(err.message); }
+          } }, t("pv.wish"))));
+        }
+        return;
+      }
       if (!story) return;
     } else {
       try { story = await api("GET", `/api/stories/${storyId}`); }

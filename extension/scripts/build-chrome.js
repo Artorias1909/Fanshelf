@@ -34,8 +34,10 @@ function chromeManifest() {
     description: fx.description,
     minimum_chrome_version: "120",
     icons: ICONS,
-    permissions: fx.permissions.filter(p => !p.includes("://")),
+    // "scripting": pair.js for a Fanshelf server on another computer (registered at run time)
+    permissions: [...fx.permissions.filter(p => !p.includes("://")), "scripting"],
     host_permissions: hosts,
+    optional_host_permissions: (fx.optional_permissions || []).filter(p => p.includes("://")),
     background: { service_worker: "background-sw.js" },
     content_scripts: fx.content_scripts,
     action: { default_icon: ICONS, default_title: fx.browser_action.default_title, default_popup: fx.browser_action.default_popup },

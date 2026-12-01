@@ -717,6 +717,28 @@ lib.upsert_story(dict(site="ao3", sid="7001", url="https://archiveofourown.org/w
     assert.deepStrictEqual(pa.errors, []);
     pa.close();
     console.log("✓ Read before saving: FF.net chapter by chapter + one ahead, AO3 at once, position kept, library row, saving takes over chapters and position");
+
+    // ================= 18) home server: "to fetch later", pairing only from the chosen server =================
+    await server.api("POST", "/api/wishlist", { url: "https://archiveofourown.org/works/9201", source: "add" });
+    await ext.bg.processWishlist();
+    await until(async () => (await server.api("GET", "/api/stories")).some(x => x.sid === "9201"), 8000, "fetched from the list");
+    await ext.bg.queue.whenIdle();
+    assert.deepStrictEqual(await server.api("GET", "/api/wishlist"), [], "the server's list is empty again");
+    assert.strictEqual(ext.bg.queue.snapshot().jobs.find(j => j.sid === "9201").source, "wishlist");
+    const remote = "http://192.168.2.42:7341";
+    const pairMsg = { type: "pair", server: remote, token: server.token };
+    assert.strictEqual(await ext.bgDirect(pairMsg, { url: remote + "/" }), false, "an unknown address may not pair");
+    await assert.rejects(ext.bgSend({ type: "setRemote", origin: remote }), /no_permission/);
+    ext.granted.add(remote + "/*");
+    assert.strictEqual(await ext.bgSend({ type: "setRemote", origin: remote }), true);
+    assert.deepStrictEqual(JSON.parse(JSON.stringify(ext.registered.at(-1).matches)), [remote + "/*"], "pair.js registered for the server");
+    assert.strictEqual(await ext.bgDirect({ ...pairMsg, server: "http://evil.example" }, { url: remote + "/" }), false, "only its own origin");
+    assert.strictEqual(ext.bg.state.remote, remote);
+    await ext.bgSend({ type: "setRemote", origin: server.base });       // back to the test server (127.0.0.1)
+    assert.strictEqual(ext.bg.state.remote, null);
+    const devices = (await server.api("GET", "/api/devices")).devices;
+    assert(devices.length && devices[0].version === require("../manifest.json").version, JSON.stringify(devices));
+    console.log("✓ Home server: links to fetch later downloaded by the extension, pairing only from the chosen server, device list");
   } finally {
     server.kill();
   }

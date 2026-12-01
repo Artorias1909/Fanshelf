@@ -26,6 +26,7 @@ from .db_discover import DiscoverMixin
 from .db_crawl import CrawlMixin, SERIES_MAX_AGE  # noqa: F401  (SERIES_MAX_AGE kept for older imports)
 from .db_maintenance import MaintenanceMixin
 from .db_preview import PreviewMixin
+from .db_remote import RemoteMixin
 from .db_search import SearchMixin
 from .db_series import SeriesMixin
 from .db_stats import StatsMixin
@@ -60,7 +61,7 @@ def _story_row(row):
 
 
 class Library(MaintenanceMixin, SeriesMixin, CrawlMixin, StatsMixin, UserMixin, SearchMixin, SyncMixin, DiscoverMixin,
-              PreviewMixin):
+              PreviewMixin, RemoteMixin):
     """Access to the Fanshelf database. One instance per process."""
 
     def __init__(self, path):
@@ -299,6 +300,7 @@ class Library(MaintenanceMixin, SeriesMixin, CrawlMixin, StatsMixin, UserMixin, 
                     self.conn.execute("INSERT OR REPLACE INTO aliases (site, sid, story_id, url) VALUES (?,?,?,?)",
                                       (site, sid, existing["id"], fields["url"]))
                     self._preview_take_over(existing["id"], site, sid, False)
+                    self._wishlist_done(site, sid)
                     return {"id": existing["id"], "created": False, "kept": True, "kept_site": existing["site"],
                             "chapter_count": existing["chapter_count"], "new_chapters": 0}
                 self._switch_primary(existing, site, sid)
@@ -319,6 +321,7 @@ class Library(MaintenanceMixin, SeriesMixin, CrawlMixin, StatsMixin, UserMixin, 
                                   [(story_id, *c) for c in clean])
             self._fts_add_story(story_id, texts)
             self._preview_take_over(story_id, site, sid, created)     # read before saving → position carries over
+            self._wishlist_done(site, sid)                             # fetched from the "to fetch later" list
             if site == "ao3" and "series" in p:
                 self._store_series(story_id, p.get("series") or [], p.get("series_info") or [])
             # don't let the progress point past the (possibly shorter) end

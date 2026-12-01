@@ -21,6 +21,8 @@ kosync_progress  Last position per document hash, exactly as the reading device 
 dismissed     Suggestions marked "not interested" – never shown again in Discover.
 saved_searches  Saved Discover searches (JSON spec, optional regular check by the extension).
 search_hits   Works a saved search has found (``seen`` = 0 → shown as new).
+sessions      Login sessions of the app in network mode (hash of the cookie value), see ``db_remote.py``.
+wishlist      Story links to fetch later ("Vormerken"); an extension downloads them when it is online.
 preview_stories   Stories open in the reader but not saved ("read before saving", see ``db_preview.py``):
               metadata (JSON), chapter titles, reading position; removed when saved or after 14 days unopened.
 preview_chapters  Their chapters loaded so far (sanitized), key ``(site, sid, idx)``.
@@ -152,6 +154,23 @@ CREATE TABLE IF NOT EXISTS search_hits (
     first_seen REAL NOT NULL,
     seen       INTEGER DEFAULT 0,               -- 0 = new for the user (badge), 1 = already shown
     PRIMARY KEY (search_id, site, sid)
+);
+CREATE TABLE IF NOT EXISTS sessions (
+    hash        TEXT PRIMARY KEY,           -- SHA-256 of the cookie value
+    created_at  REAL NOT NULL,
+    last_seen   REAL NOT NULL,
+    agent       TEXT
+);
+CREATE TABLE IF NOT EXISTS wishlist (
+    site        TEXT NOT NULL,
+    sid         TEXT NOT NULL,
+    url         TEXT NOT NULL,
+    title       TEXT,
+    source      TEXT,
+    added_at    REAL NOT NULL,
+    tries       INTEGER DEFAULT 0,
+    last_error  TEXT,
+    PRIMARY KEY (site, sid)
 );
 CREATE TABLE IF NOT EXISTS preview_stories (
     site             TEXT NOT NULL,

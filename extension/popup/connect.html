@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Fanshelf</title>
+<link rel="stylesheet" href="popup.css">
+</head>
+<body class="connect">
+  <header><img src="../icons/icon.svg" width="22" height="22" alt=""> <b id="title"></b></header>
+  <p id="intro" class="muted"></p>
+  <p id="current" class="muted"></p>
+  <form id="form">
+    <label for="addr" id="label"></label>
+    <input id="addr" type="text" inputmode="url" placeholder="http://192.168.2.42:7341" autocomplete="off" spellcheck="false">
+    <div class="actions"><button id="go" class="primary"></button><button type="button" id="local"></button></div>
+  </form>
+  <p id="msg" class="msg"></p>
+  <script src="../lib/i18n.js"></script>
+  <script src="../lib/compat.js"></script>
+  <script src="connect.js"></script>
+</body>
+</html>

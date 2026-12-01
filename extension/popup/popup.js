@@ -9,6 +9,7 @@ async function render() {
   document.documentElement.lang = t.lang;
   $("check").textContent = t("p.checkNow");
   $("lib").textContent = t("p.openLib");
+  $("server").textContent = t("p.server");
   // question: the extension wants to connect to a different Fanshelf server
   $("pair").hidden = !s.pendingPair;
   if (s.pendingPair) {
@@ -66,6 +67,11 @@ $("check").onclick = async () => { await FanshelfMsg.send({ type: "crawlNow" });
 $("lib").onclick = async () => {
   const s = await FanshelfMsg.send({ type: "popup" });
   if (s.server) browser.tabs.create({ url: s.server + "/" });
+  window.close();
+};
+$("server").onclick = e => {
+  e.preventDefault();
+  browser.tabs.create({ url: browser.runtime.getURL("popup/connect.html") });
   window.close();
 };
 render();

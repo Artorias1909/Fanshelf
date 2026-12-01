@@ -87,7 +87,7 @@ library.
 Every request goes through `Handler._dispatch`:
 
 1. **Host check:** only `127.0.0.1:<port>`, `localhost:<port>` and `[::1]:<port>` are allowed. This protects
-   against DNS rebinding. Anything else gets 403.
+   against DNS rebinding. Anything else gets 403. *Network mode* (below) replaces this check.
 2. **Find the route** in `ROUTES` (filled by `@route(method, pattern)`). Groups in the pattern are passed as
    arguments, digits as `int`.
 3. **Token:** for everything except GET, `X-Fanshelf-Token` must match (constant-time comparison), otherwise 401.
@@ -101,6 +101,39 @@ and `Cross-Origin-Resource-Policy: same-origin` by default. Text responses over 
 are gzip-compressed when the client sends `Accept-Encoding: gzip` (`Vary: Accept-Encoding`) – this mostly helps
 phones and e-readers on Wi-Fi, where `/api/stories` is the largest transfer. HTML pages get a strict CSP (`script-src 'self'`).
 Static files have an ETag (modification time + size): the browser asks and gets 304 if nothing changed.
+
+### Network mode (home server: `core/auth.py`, `core/db_remote.py`)
+
+Started with `--host 0.0.0.0` (or `FANSHELF_HOST`; anything but loopback counts) the server is meant for a home
+server. `Handler.network` is set, and `_guard` changes:
+
+- only clients from private networks, loopback, link-local and 100.64.0.0/10 (Tailscale) – everything else 403;
+- the Host header is not checked (the address is the server's IP or name);
+- public without login: `/login`, `/api/login`, `/api/health`, `/manifest.webmanifest`, `/static/*`;
+- everything else needs a session cookie (`fanshelf_session`: HttpOnly, SameSite=Lax, 180 days, `Secure` behind
+  an HTTPS proxy sending `X-Forwarded-Proto: https`) **or** the token (extensions). Pages without login → 303 to
+  `/login?next=…`, API → 401 `{code: "login"}` (`FS.api` redirects).
+
+The password is stored as `pbkdf2_sha256$240000$salt$hash` in `config.json` (`password_hash`), set with
+`--set-password` (asks twice) or `FANSHELF_PASSWORD` (hashed at startup). Changing it ends all sessions. Sessions
+live in the table `sessions` (only the SHA-256 of the cookie value). `LoginGuard`: 8 failed attempts per address in
+10 minutes → 429. Pages carry `<meta name="fs-network">` (`FS.network`), so `web/remote.js` shows the devices and
+**Log out** in the settings and the wishlist row.
+
+The extension knows the server address (`remote` in its storage, set from the popup's **Connect to a server …**,
+`popup/connect.js`): it asks for the optional host permission for exactly that origin, registers `pair.js` for it
+(`contentScripts.register` / `scripting.registerContentScripts`) and pairs automatically there – pairing from any
+other non-local origin is refused.
+
+- **Devices:** each extension sends `{device: {id, name, version}}` with its ping (`device_seen`, kept in
+  `state`); `GET /api/devices`, `DELETE /api/devices/<id>`.
+- **Wishlist („Fetch later“)** for devices without the extension: table `wishlist` (site, sid, url, title, source,
+  added_at, tries, last_error). `POST /api/wishlist {url, title?}` (AO3 works and FF.net stories only; already
+  saved → `{saved_id}`), `GET`, `DELETE /api/wishlist/<site>/<sid>`, `POST …/failed {error}`. The extension takes
+  the list on every alarm tick (`processWishlist`, fewer than 5 tries) into its queue; `upsert_story` removes the
+  entry when the story is saved. `/add?url=…` (bookmarklet, iOS shortcut) adds and confirms.
+- **Crawler lease:** `POST /api/crawl/lease {device}` → `{ok}` – one device at a time for 15 minutes
+  (renewed by the holder), so several browsers don't check the same stories. Manual checks ignore it.
 
 ### Database
 

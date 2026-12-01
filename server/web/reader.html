@@ -2,11 +2,18 @@
 <html lang="{{LANG}}">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="fs-app" content="fanshelf">
 <meta name="fs-token" content="{{TOKEN}}">
 <title>Fanshelf</title>
 <link rel="icon" href="/static/icon.svg">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/static/icon-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Fanshelf">
+<meta name="theme-color" content="#f5f1ea">
 <link rel="stylesheet" href="/static/app.css">
 <link rel="stylesheet" href="/static/designs.css">
 <script src="/static/early.js"></script>
@@ -44,6 +51,8 @@
     <div class="seg" id="s-width"><button data-v="narrow" data-i18n="r.narrow"></button><button data-v="normal" data-i18n="r.normal"></button><button data-v="wide" data-i18n="r.wide"></button></div></div>
   <div class="row"><span data-i18n="r.lineHeight"></span>
     <div class="seg" id="s-lh"><button data-v="1.45" data-i18n="r.tight"></button><button data-v="1.7" data-i18n="r.normal"></button><button data-v="1.95" data-i18n="r.loose"></button></div></div>
+  <div class="row"><span data-i18n="r.gestures" data-i18n-title="r.gesturesHint"></span>
+    <div class="seg" id="s-gest"><button data-v="on" data-i18n="look.on"></button><button data-v="off" data-i18n="look.off"></button></div></div>
 </aside>
 
 <aside id="r-marks" class="panel marks-panel" hidden>

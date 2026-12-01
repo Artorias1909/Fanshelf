@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="{{LANG}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="fs-app" content="fanshelf">
+<meta name="fs-token" content="{{TOKEN}}">
+<title>Fanshelf – Vormerken</title>
+<link rel="icon" href="/static/icon.svg">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/static/icon-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Fanshelf">
+<meta name="theme-color" content="#f5f1ea">
+<link rel="stylesheet" href="/static/app.css">
+<link rel="stylesheet" href="/static/designs.css">
+<script src="/static/early.js"></script>
+</head>
+<body class="lib login-page">
+<main class="login-box add-box">
+  <h1 class="brand"><img src="/static/icon.svg" alt="" width="34" height="34"> Fanshelf</h1>
+  <p id="add-state" class="add-state" aria-live="polite"></p>
+  <form id="add-form" hidden>
+    <label for="add-url" data-i18n="add.label"></label>
+    <input id="add-url" type="url" inputmode="url" required data-i18n-placeholder="add.ph">
+    <button class="btn primary" data-i18n="add.go"></button>
+  </form>
+  <p class="add-links"><a href="/" class="btn" data-i18n="add.library"></a> <a id="add-read" class="btn" hidden data-i18n="add.read"></a></p>
+  <details class="muted small add-help"><summary data-i18n="add.howTitle"></summary>
+    <p data-i18n="add.how1"></p><p data-i18n="add.how2"></p><pre id="add-bookmarklet"></pre><p data-i18n="add.how3"></p>
+  </details>
+</main>
+<div id="toast" class="toast" hidden></div>
+<script src="/static/i18n.js"></script>
+<script src="/static/common.js"></script>
+<script src="/static/add.js"></script>
+</body>
+</html>

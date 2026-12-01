@@ -1,6 +1,6 @@
 # Fanshelf – User Guide
 
-This guide walks you through Fanshelf from installation to everyday use. It describes version **4.3**.
+This guide walks you through Fanshelf from installation to everyday use. It describes version **4.9**.
 Button and menu names are written in **bold** exactly as they appear when the interface language is
 English (you can switch to German at any time, see [Language](#18-language)).
 
@@ -8,7 +8,7 @@ English (you can switch to German at any time, see [Language](#18-language)).
 
 1. [What Fanshelf is](#1-what-fanshelf-is)
 2. [Requirements](#2-requirements)
-3. [Installing the server](#3-installing-the-server)
+3. [Installing the server](#3-installing-the-server) – incl. [on a home server](#35-on-a-home-server-docker)
 4. [Installing the browser extension (Firefox or Chrome)](#4-installing-the-browser-extension-firefox-or-chrome)
 5. [Connecting extension and library](#5-connecting-extension-and-library)
 6. [Saving stories](#6-saving-stories)
@@ -71,7 +71,7 @@ Nothing is sent to any cloud service. Your library lives in `~/.local/share/fans
    - creates the systemd user service `fanshelf` that runs **directly from this folder** and starts when you
      log in,
    - checks at the end that the right version answers. You should see
-     `✓ Fanshelf 4.8.0 is running:  http://127.0.0.1:7341/`.
+     `✓ Fanshelf 4.9.0 is running:  http://127.0.0.1:7341/`.
 3. Open `http://127.0.0.1:7341/` in your browser. You see an empty library with three getting-started steps.
 
 The service restarts itself when files in the folder change (auto-reload). You only need to run
@@ -100,7 +100,8 @@ python3 fanshelf.py --open --auto-reload
 ```
 
 Options: `--port N` (or `FANSHELF_PORT`), `--data-dir PATH` (or `FANSHELF_DATA`), `--open` (open the library
-in the browser), `--quiet` (no request logs), `--auto-reload`.
+in the browser), `--quiet` (no request logs), `--auto-reload`, `--host 0.0.0.0` (or `FANSHELF_HOST`: network
+mode, see 3.5), `--set-password` (login password for network mode).
 
 ### 3.4 Windows
 
@@ -127,6 +128,62 @@ in the browser), `--quiet` (no request logs), `--auto-reload`.
 Auto-reload works on Windows too: after `git pull` Fanshelf restarts by itself within a few seconds.
 The first time the home network access is switched on, Windows asks whether Python may accept connections –
 allow it for **private networks** only.
+
+### 3.5 On a home server (Docker)
+
+Fanshelf can live on an always-on machine in your home network. Then you open
+`http://<server-ip>:7341` on any device – PC, MacBook, iPhone, tablet – log in, and read. Nothing has to be
+installed on the server except Docker; there is **no browser on the server**.
+
+**Who does what**
+
+| | Home server | PC / Mac with the extension | iPhone / tablet |
+|---|---|---|---|
+| Library, reader, statistics, settings | ✓ (serves them) | ✓ in the browser | ✓ in the browser or as a home-screen app |
+| Saving stories, author/series downloads, import, Discover, web search | – | ✓ (the extension downloads, the server stores) | only **Fetch later** (below) |
+| Crawler (new chapters) | – | ✓ while the browser is open – one device at a time | – |
+| Backups, e-reader access (OPDS, KOReader) | ✓ | | |
+
+AO3 and FF.net are only ever fetched by the extension in your own browser – with your logins and through
+Cloudflare checks that only a real browser passes. The server never contacts them.
+
+**Setting it up**
+
+```bash
+git clone https://github.com/Artorias1909/Fanshelf.git && cd Fanshelf/server
+docker compose -f docker/docker-compose.yml up -d --build
+docker compose -f docker/docker-compose.yml exec fanshelf python3 fanshelf.py --set-password
+```
+
+The library is stored in `docker/data/` (move an existing `library.db` and `config.json` there before the
+first start to take your library along). Instead of `--set-password` you can put `FANSHELF_PASSWORD=…` (at least
+8 characters) into the compose file – it is stored as a hash at startup. Changing the password logs out all
+browsers.
+
+**Network mode** (`--host 0.0.0.0`, set by the Docker image) changes three things compared with the local
+installation: every page and request needs a login (or the extension's token); the server only answers devices
+from private networks and VPNs (192.168.x, 10.x, Tailscale's 100.64.x …); and **Settings** gets a
+section **Server & devices** with the connected devices and **Log out**. A login lasts 180 days per browser.
+
+**Connecting the extension** (on each PC/Mac): click the Fanshelf icon → **Connect to a server …** → enter
+`192.168.2.42` (port 7341 is added for you) → allow access to that address when the browser asks. The
+library opens; log in once there and the extension pairs itself. **Fanshelf on this computer** switches back to a
+local installation.
+
+**On the iPhone:** open the address in Safari, log in, then **Share → Add to Home Screen** – Fanshelf starts
+like an app, without the Safari bars. Reading works fully (see [11](#11-reading) for swiping and tapping).
+
+**Fetch later (iPhone and other devices without the extension).** Paste a story link into the library's search
+field and choose **Fetch story … later**, or use the page `/add` (also linked in **Settings → Server & devices**). The story
+appears in a **To fetch later** row at the top of the library; the next PC or Mac with the extension that is online
+downloads it (within about a minute) and the row empties. Failed attempts show the reason and are retried a few
+times. From Safari directly: `/add` explains a bookmarklet and an iOS shortcut (**Share → Fanshelf**).
+
+**The crawler with several computers:** whichever browser checks first takes the turn for 15 minutes; the
+others skip in that time, so stories are not checked twice. Checks only run while one of the computers is on
+with its browser open.
+
+Never forward port 7341 on your router – for on the go, use a VPN (WireGuard, Tailscale) into your home network.
 
 ## 4. Installing the browser extension (Firefox or Chrome)
 
@@ -426,6 +483,9 @@ Details is open is remembered.
 
 - **Navigation:** **← Previous** / **Next →** at the bottom, the chapter list at the top, or the ← → arrow
   keys. **← Library** takes you back.
+- **On a phone or tablet:** swipe sideways over the text for the next (←) or previous (→) chapter; a tap on the
+  right or left edge of the screen turns one screen page down or up. **Aa** → **Swipe & tap** → **Off** switches
+  both off.
 - **Whole story (endless scroll):** the 📜 button in the top bar (or **Aa** → **View** → **Whole story**)
   shows all chapters one below the other, separated by a divider with *Chapter N of M* and the chapter title.
   Further chapters load as you scroll, in both directions, without moving the text you are reading. The chapter

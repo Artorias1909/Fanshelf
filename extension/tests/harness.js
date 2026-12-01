@@ -69,6 +69,7 @@ async function createExtension(server, site) {
   let nextTab = 1, bgListener = null;
   const log = [];
   const notifications = [];
+  const granted = new Set(), registered = [];
 
   const respond = async (url, via) => {
     log.push({ url, via });
@@ -95,6 +96,9 @@ async function createExtension(server, site) {
                onMessage: { addListener: fn => (bgListener = fn) }, sendMessage: async () => undefined },
     storage: { local: storageApi },
     alarms: { create: () => {}, onAlarm: { addListener: () => {} } },
+    // "connect to a server": access to an address the user allowed; registered content scripts
+    permissions: { contains: async q => (q.origins || []).every(o => granted.has(o)) },
+    contentScripts: { register: async o => { registered.push(o); return { unregister: async () => {} }; } },
     notifications: { create: (id, o) => notifications.push(o), onClicked: { addListener: () => {} }, clear: () => {} },
     tabs: {
       create: () => {},
@@ -206,7 +210,7 @@ async function createExtension(server, site) {
     }
   }
 
-  return { bg, bw, openTab, openLibrary, log, notifications, storage, until, bgSend: async m => unwrapMsg(await deliver(bgListener, m, { url: "moz-extension://test/popup.html" })),
+  return { bg, bw, openTab, openLibrary, log, notifications, storage, until, granted, registered, bgSend: async m => unwrapMsg(await deliver(bgListener, m, { url: "moz-extension://test/popup.html" })),
            /** Message with any sender (e.g. as a web page in a tab) */
            bgDirect: async (m, sender) => unwrapMsg(await deliver(bgListener, clone(m), sender)) };
 }

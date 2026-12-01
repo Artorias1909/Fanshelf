@@ -2,11 +2,18 @@
 <html lang="{{LANG}}">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="fs-app" content="fanshelf">
 <meta name="fs-token" content="{{TOKEN}}">
 <title>Fanshelf</title>
 <link rel="icon" href="/static/icon.svg">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/static/icon-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Fanshelf">
+<meta name="theme-color" content="#f5f1ea">
 <link rel="stylesheet" href="/static/app.css">
 <link rel="stylesheet" href="/static/designs.css">
 <script src="/static/early.js"></script>
@@ -77,6 +84,7 @@
 <section id="author-panel" class="author-panel" hidden></section>
 <section id="series-panel" class="series-panel" hidden></section>
 <section id="update-bar" class="update-bar" hidden></section>
+<section id="wish-row" class="pv-row" hidden></section>
 <section id="preview-row" class="pv-row" hidden></section>
 <section id="online-box" class="online-box" hidden></section>
 <main id="list" class="cards"></main>
@@ -93,6 +101,13 @@
     <h2 data-i18n="set.title"></h2>
     <label class="field"><span data-i18n="set.language"></span>
       <select name="language"><option value="de">Deutsch</option><option value="en">English</option></select></label>
+    <div id="set-server" hidden>
+      <h3 data-i18n="srv.title"></h3>
+      <p class="muted small" data-i18n="srv.intro"></p>
+      <ul id="srv-devices" class="srv-devices"></ul>
+      <p class="muted small"><span data-i18n="srv.phone"></span> <a href="/add" data-i18n="srv.phoneLink"></a></p>
+      <p><button type="button" class="btn small" id="srv-logout" data-i18n="srv.logout"></button></p>
+    </div>
     <h3 data-i18n="set.crawler"></h3>
     <label class="chk"><input type="checkbox" name="crawl_enabled"> <span data-i18n="set.enabled"></span></label>
     <label class="field"><span data-i18n="set.interval"></span>
@@ -179,5 +194,6 @@
 <script src="/static/previews.js"></script>
 <script src="/static/online-search.js"></script>
 <script src="/static/updates.js"></script>
+<script src="/static/remote.js"></script>
 </body>
 </html>

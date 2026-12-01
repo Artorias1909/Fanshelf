@@ -32,6 +32,9 @@ const FS = (() => {
     }
     const r = await fetch(path, init);
     const data = await r.json().catch(() => ({}));
+    if (r.status === 401 && data.code === "login") {          // network mode: session expired → log in again
+      location.href = "/login?next=" + encodeURIComponent(location.pathname + location.search);
+    }
     if (!r.ok) {
       const key = data.code ? "err." + data.code : null;
       const translated = key && t(key) !== key ? t(key) : null;
@@ -183,5 +186,9 @@ const FS = (() => {
     document.addEventListener("DOMContentLoaded", () =>
       toast("⚠ Alter Fanshelf-Server läuft noch / Old Fanshelf server still running – pkill -f fanshelf.py"));
   }
-  return { api, getTheme, setTheme, getDesign, setDesign, getEffects, setEffects, lookPicker, DESIGNS, THEMES, store, save, toast, h, fmtNum, SITE, READ_STATES, RATING_LEVELS, ratingLevel, ago, readonly, sync, stars };
+  /** Network mode (home server): login, "Log out", "to fetch later" instead of the extension on phones. */
+  const network = !!document.querySelector('meta[name="fs-network"]');
+  const logout = async () => { await api("POST", "/api/logout").catch(() => {}); location.href = "/login"; };
+
+  return { network, logout, api, getTheme, setTheme, getDesign, setDesign, getEffects, setEffects, lookPicker, DESIGNS, THEMES, store, save, toast, h, fmtNum, SITE, READ_STATES, RATING_LEVELS, ratingLevel, ago, readonly, sync, stars };
 })();

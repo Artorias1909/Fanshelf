@@ -631,6 +631,9 @@ class ServerTest(unittest.TestCase):
             self.assertTrue(is_private_client(ok), ok)
         for bad in ["8.8.8.8", "100.64.1.1", "172.32.1.1", "2001:4860::8888", "kaputt"]:
             self.assertFalse(is_private_client(bad), bad)
+        # the main server in network mode allows Tailscale's range, but still nothing public
+        self.assertTrue(is_private_client("100.101.1.2", allow_cgnat=True))
+        self.assertFalse(is_private_client("8.8.8.8", allow_cgnat=True))
 
     def test_kosync(self):
         """KOReader sync on the home network: stable EPUB hashes, login via MD5, position back and forth,
@@ -1245,3 +1248,89 @@ class LibraryUnitTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class NetworkModeTest(unittest.TestCase):
+    """Network mode (``--host 0.0.0.0``, home server): login, extensions with the token, fetch later, crawler lease."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.tmp = tempfile.TemporaryDirectory()
+        cls.port = free_port()
+        cls.proc = subprocess.Popen([sys.executable, str(ROOT / "fanshelf.py"), "--port", str(cls.port), "--host", "0.0.0.0",
+                                     "--data-dir", cls.tmp.name, "--quiet"], stdout=subprocess.DEVNULL, stderr=subprocess.PIPE,
+                                    env={**os.environ, "FANSHELF_UPDATE_URL": "", "FANSHELF_PASSWORD": "geheim1234"})
+        cls.base = f"http://127.0.0.1:{cls.port}"
+        for _ in range(80):
+            try:
+                urllib.request.urlopen(cls.base + "/api/health"); break
+            except OSError:
+                time.sleep(0.1)
+        cls.token = json.loads((Path(cls.tmp.name) / "config.json").read_text())["token"]
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.proc.terminate(); cls.proc.wait(); cls.tmp.cleanup()
+
+    def req(self, method, path, body=None, token=False, cookie=None, host="192.168.2.42:7341"):
+        class NoRedirect(urllib.request.HTTPRedirectHandler):
+            def redirect_request(self, *a, **k):
+                return None
+        data = json.dumps(body).encode() if body is not None else None
+        r = urllib.request.Request(self.base + path, data=data, method=method)
+        r.add_header("Content-Type", "application/json")
+        r.add_header("Host", host)
+        if token: r.add_header("X-Fanshelf-Token", self.token)
+        if cookie: r.add_header("Cookie", cookie)
+        try:
+            with urllib.request.build_opener(NoRedirect).open(r) as resp:
+                return resp.status, resp.read(), resp.headers
+        except urllib.error.HTTPError as e:
+            return e.code, e.read(), e.headers
+
+    def login(self):
+        st, _, hd = self.req("POST", "/api/login", {"password": "geheim1234"})
+        self.assertEqual(st, 200)
+        return hd["Set-Cookie"].split(";")[0]
+
+    def test_login_required(self):
+        st, _, hd = self.req("GET", "/read?id=1")
+        self.assertEqual((st, hd["Location"]), (303, "/login?next=%2Fread%3Fid%3D1"), "pages lead to the login")
+        st, raw, _ = self.req("GET", "/api/stories")
+        self.assertEqual((st, json.loads(raw)["code"]), (401, "login"))
+        self.assertEqual(self.req("GET", "/login")[0], 200)
+        self.assertEqual(self.req("GET", "/static/app.css")[0], 200, "static files need no login")
+        self.assertEqual(self.req("GET", "/manifest.webmanifest")[0], 200)
+        st, raw, _ = self.req("POST", "/api/login", {"password": "falsch"})
+        self.assertEqual((st, json.loads(raw)["code"]), (403, "wrong_password"))
+        cookie = self.login()
+        self.assertIn("HttpOnly", self.req("POST", "/api/login", {"password": "geheim1234"})[2]["Set-Cookie"])
+        st, raw, _ = self.req("GET", "/", cookie=cookie)
+        self.assertEqual(st, 200)
+        self.assertIn(b'<meta name="fs-network" content="1">', raw)
+        self.assertIn(self.token.encode(), raw, "a logged-in page carries the token for writing")
+        self.assertEqual(self.req("GET", "/api/stories", cookie=cookie)[0], 200)
+        self.assertEqual(self.req("GET", "/api/stories", token=True)[0], 200, "extensions use the token, no login")
+        self.assertEqual(self.req("POST", "/api/logout", {}, token=True, cookie=cookie)[0], 200)
+        self.assertEqual(self.req("GET", "/api/stories", cookie=cookie)[0], 401, "logged out")
+        self.assertIn('"pbkdf2_sha256$', (Path(self.tmp.name) / "config.json").read_text(), "only the hash is stored")
+        self.assertNotIn("geheim1234", (Path(self.tmp.name) / "config.json").read_text())
+
+    def test_wishlist_devices_lease(self):
+        j = lambda *a, **k: json.loads(self.req(*a, token=True, **k)[1])  # noqa: E731
+        st, raw, _ = self.req("POST", "/api/wishlist", {"url": "https://www.fanfiction.net/s/4242/1/X"}, token=True)
+        self.assertEqual((st, json.loads(raw)), (200, {"site": "ffnet", "sid": "4242", "added": True}))
+        self.assertFalse(j("POST", "/api/wishlist", {"url": "https://m.fanfiction.net/s/4242/3/"})["added"], "no duplicates")
+        self.assertEqual(self.req("POST", "/api/wishlist", {"url": "https://example.org/x"}, token=True)[0], 400)
+        j("POST", "/api/wishlist/ffnet/4242/failed", {"error": "cloudflare"})
+        self.assertEqual([(w["sid"], w["tries"], w["last_error"]) for w in j("GET", "/api/wishlist")], [("4242", 1, "cloudflare")])
+        story = dict(SAMPLE, site="ffnet", sid="4242", url="https://www.fanfiction.net/s/4242/1/", title="Vorgemerkt")
+        sid = j("POST", "/api/stories", story)["id"]
+        self.assertEqual(j("GET", "/api/wishlist"), [], "saving removes it from the list")
+        self.assertEqual(j("POST", "/api/wishlist", {"url": "https://www.fanfiction.net/s/4242/1/"})["saved_id"], sid)
+        j("POST", "/api/extension/ping", {"device": {"id": "pc-1", "name": "Firefox · Linux", "version": "4.7.0"}})
+        self.assertEqual([(d["id"], d["name"]) for d in j("GET", "/api/devices")["devices"]], [("pc-1", "Firefox · Linux")])
+        self.assertTrue(j("GET", "/api/devices")["network"])
+        self.assertEqual(j("POST", "/api/crawl/lease", {"device": "pc-1"}), {"ok": True, "holder": "pc-1"})
+        self.assertEqual(j("POST", "/api/crawl/lease", {"device": "mac-2"}), {"ok": False, "holder": "pc-1"})
+        self.assertTrue(j("POST", "/api/crawl/lease", {"device": "pc-1"})["ok"], "the holder renews")

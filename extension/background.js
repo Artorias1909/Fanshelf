@@ -31,10 +31,61 @@ let t = FanshelfI18n.make("de");
 
 // ---------------------------------------------------------------- server
 async function loadConfig() {
-  const c = await browser.storage.local.get(["server", "token", "lang", "lastReport", "pausedUntil", "pendingPair"]);
-  Object.assign(state, { server: c.server || null, token: c.token || null, lang: c.lang || "de", pendingPair: c.pendingPair || null });
+  const c = await browser.storage.local.get(["server", "token", "lang", "lastReport", "pausedUntil", "pendingPair",
+                                             "remote", "deviceId", "expectPair"]);
+  Object.assign(state, { server: c.server || null, token: c.token || null, lang: c.lang || "de", pendingPair: c.pendingPair || null,
+                         remote: c.remote || null, deviceId: c.deviceId || null, expectPair: c.expectPair || null });
+  if (!state.deviceId) {                       // random id of this installation (the server lists devices by it)
+    state.deviceId = Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
+    await browser.storage.local.set({ deviceId: state.deviceId });
+  }
   t = FanshelfI18n.make(state.lang);
   crawler.restore(c);
+  if (state.remote) await registerRemote(state.remote).catch(e => console.warn("[fanshelf] content script", e));
+}
+
+// ---------------------------------------------------------------- a Fanshelf server on another computer
+/**
+ * Home server (network mode): the library isn't on 127.0.0.1 but e.g. on http://192.168.2.42:7341. The popup's
+ * "Connect to a server" page asks for the address and the browser's permission for it (optional host
+ * permission); here pair.js is registered for that address, so the library pages there pair the extension
+ * (after logging in) like the local ones do. Firefox re-registers on every start, Chrome keeps it.
+ */
+const isLocal = origin => /^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/.test(origin || "");
+let remoteScript = null;
+async function registerRemote(origin) {
+  const matches = [origin + "/*"];
+  if (browser.scripting && browser.scripting.registerContentScripts && FanshelfEnv.isServiceWorker) {
+    await browser.scripting.unregisterContentScripts({ ids: ["fanshelf-pair"] }).catch(() => {});
+    await browser.scripting.registerContentScripts([{ id: "fanshelf-pair", matches, js: ["lib/compat.js", "pair.js"], runAt: "document_idle" }]);
+  } else if (browser.contentScripts) {
+    if (remoteScript) await remoteScript.unregister().catch(() => {});
+    remoteScript = await browser.contentScripts.register({ matches, js: [{ file: "lib/compat.js" }, { file: "pair.js" }], runAt: "document_idle" });
+  }
+}
+async function setRemote(origin) {
+  origin = String(origin || "").replace(/\/+$/, "");
+  if (!/^https?:\/\/[^/\s]+$/.test(origin)) throw new Error("bad_address");
+  if (isLocal(origin)) {
+    state.remote = null;
+    await browser.storage.local.set({ remote: null });
+  } else {
+    if (!(await browser.permissions.contains({ origins: [origin + "/*"] }))) throw new Error("no_permission");
+    await registerRemote(origin);
+    state.remote = origin;
+    await browser.storage.local.set({ remote: origin });
+  }
+  state.expectPair = origin;                    // the next pairing from there is wanted – no question
+  await browser.storage.local.set({ expectPair: origin });
+  return true;
+}
+
+/** Name of this browser for the server's device list, e.g. "Firefox · Linux". */
+async function deviceInfo() {
+  let name = FanshelfEnv.isChrome ? "Chrome" : "Firefox";
+  try { if (browser.runtime.getBrowserInfo) name = (await browser.runtime.getBrowserInfo()).name; } catch { /* ignore */ }
+  try { const p = await browser.runtime.getPlatformInfo(); name += " · " + ({ mac: "macOS", win: "Windows", linux: "Linux", cros: "ChromeOS", android: "Android" }[p.os] || p.os); } catch { /* ignore */ }
+  return { id: state.deviceId, name, version: VERSION };
 }
 
 /**
@@ -70,7 +121,7 @@ async function setLang(lang) {
 /** Check the connection; returns the server settings or null (offline/not paired). */
 async function ping() {
   try {
-    const r = await api("POST", "/api/extension/ping", {}, 3000);
+    const r = await api("POST", "/api/extension/ping", { device: await deviceInfo() }, 3000);
     state.serverVersion = r.version || (await api("GET", "/api/health", undefined, 3000).catch(() => ({}))).version || null;
     await setLang(r.settings.language);
     return r.settings;
@@ -93,6 +144,7 @@ async function probe(server, token) {
  * localhost pretending to be Fanshelf cannot silently take over the connection.
  */
 async function pair(server, token, confirmed = false) {
+  if (state.expectPair && server === state.expectPair) confirmed = true;     // chosen in the "connect" page
   if (state.server && state.token && (server !== state.server || token !== state.token) && !confirmed) {
     if (!(await probe(server, token))) return false;
     state.pendingPair = { server, token, at: Date.now() };
@@ -105,7 +157,9 @@ async function pair(server, token, confirmed = false) {
   Object.assign(state, { server, token });
   if (!(await ping())) { Object.assign(state, old); return false; }
   state.pendingPair = null;
-  await browser.storage.local.set({ server, token, pendingPair: null });
+  state.expectPair = null;
+  await browser.storage.local.set({ server, token, pendingPair: null, expectPair: null });
+  processWishlist();
   return true;
 }
 
@@ -113,12 +167,13 @@ async function pair(server, token, confirmed = false) {
 const SITE_TABS = { ao3: ["https://archiveofourown.org/*"], ffnet: ["https://www.fanfiction.net/*"] };
 const CONTENT_TABS = ["https://archiveofourown.org/*", "https://www.fanfiction.net/*", "https://fanfiction.net/*"];
 const LOCAL_TABS = ["http://127.0.0.1/*", "http://localhost/*"];
+const libraryTabs = () => (state.remote ? [...LOCAL_TABS, state.remote + "/*"] : LOCAL_TABS);
 
 /** All tabs that get live messages: AO3/FF.net + the Fanshelf library. */
 async function liveTabs() {
   const [site, local] = await Promise.all([
     browser.tabs.query({ url: CONTENT_TABS }).catch(() => []),
-    browser.tabs.query({ url: LOCAL_TABS }).catch(() => []),
+    browser.tabs.query({ url: libraryTabs() }).catch(() => []),
   ]);
   return [...site, ...local.filter(tab => state.server && (tab.url || "").startsWith(state.server + "/"))];
 }
@@ -201,6 +256,9 @@ function broadcast(snap) {
 /** Collect results until the queue is empty → then one single notification. */
 const batch = { saved: 0, skipped: 0, errors: 0, crawler: [] };
 function onJobFinished(job) {
+  if (job.source === "wishlist" && job.status === "error") {   // stays on the server's list; tried again later
+    api("POST", `/api/wishlist/${job.site}/${job.sid}/failed`, { error: job.error || "error" }).catch(() => {});
+  }
   if (job.source === "crawler") {
     if (job.status === "done") batch.crawler.push({ id: job.result.id, title: job.title, n: job.result.new_chapters, downloaded: true });
   } else if (job.bulk) {
@@ -236,7 +294,19 @@ const crawler = FanshelfCrawler.create({
   api, fetchImpl: proxyFetch, queue, getSettings: ping, storage: browser.storage.local, notify, version: VERSION,
   recover: cloudflare.recover,
   searches: { load: requests => discover({ requests }, null, { interactive: false }), notify: notifySearch },
+  // several devices at one server: only one checks at a time (older servers don't know it → go ahead)
+  lease: () => api("POST", "/api/crawl/lease", { device: state.deviceId }).then(r => r.ok !== false, () => true),
 });
+
+// ---------------------------------------------------------------- "to fetch later" (links sent from a phone)
+/** Put the server's "to fetch later" links into the queue (each tick and after connecting). */
+async function processWishlist() {
+  let list;
+  try { list = await api("GET", "/api/wishlist"); } catch { return; }     // offline / older server
+  if (!Array.isArray(list)) return;
+  const items = list.filter(w => w && (w.tries || 0) < 5).map(w => ({ site: w.site, sid: w.sid, title: w.title || "" }));
+  if (items.length) queue.add(items, { source: "wishlist", bulk: true });
+}
 
 // ---------------------------------------------------------------- authors' work lists (for the app)
 /**
@@ -435,7 +505,9 @@ const serverInfo = settings => ({ serverVersion: state.serverVersion, minServer:
 const MESSAGES = {
   /** Pairing – only from Fanshelf pages on this computer. */
   pair(msg, sender) {
-    if (!sender.url || !/^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?\//.test(sender.url)) return false;
+    const from = sender.url ? new URL(sender.url).origin : "";
+    if (!isLocal(from) && from !== state.remote) return false;   // only Fanshelf pages here or on the chosen server
+    if (msg.server !== from) return false;
     if (msg.server === state.server && msg.token === state.token) return ping().then(Boolean);
     return pair(msg.server, msg.token);
   },
@@ -478,6 +550,8 @@ const MESSAGES = {
              ...crawler.status(), queue: queue.snapshot() };
   },
   crawlNow: () => (crawler.run({ manual: true }), true),
+  /** From the "connect to a server" page (after the browser granted access to the address). */
+  setRemote: msg => setRemote(msg.origin),
   /** Accept/decline a new connection – only from the popup (extension page, not a web page's tab content). */
   async pairConfirm(msg, sender) {
     if (sender.tab && !String(sender.url || "").startsWith(browser.runtime.getURL(""))) return false;
@@ -503,7 +577,9 @@ FanshelfMsg.listen((msg, sender) => {
   return configLoaded ? handler(msg, sender) : configReady.then(() => handler(msg, sender));
 });
 
-browser.alarms.onAlarm.addListener(a => { if (a.name === "crawl") configReady.then(() => crawler.run()); });
+browser.alarms.onAlarm.addListener(a => {
+  if (a.name === "crawl") configReady.then(() => { processWishlist(); crawler.run(); });
+});
 configReady.then(async () => {
   // create the alarm only if it doesn't exist: re-creating it on every service-worker start would postpone it
   const existing = browser.alarms.get ? await Promise.resolve(browser.alarms.get("crawl")).catch(() => null) : null;
@@ -524,4 +600,5 @@ if (FanshelfEnv.isServiceWorker) {
 
 // for tests
 globalThis.__fanshelfBg = { state, crawl: o => crawler.run(o), pair, checkItem: crawler.checkItem, loadConfig, queue, proxyFetch, crawler,
+                            processWishlist, setRemote,
                             cloudflare, configReady, work };
