@@ -1,7 +1,11 @@
 # Changelog
 
 Server (`workspace_python/Fanshelf`) and extension (`workspace_firefox_addons/Fanshelf`) have their own version
-numbers; where possible they are kept in step (server 4.9.1, extension 4.7.1).
+numbers; where possible they are kept in step (server 4.9.2, extension 4.7.1).
+
+## 4.9.2 (server)
+
+- **Reader: Extra wide** as a fourth width (**Aa → Width**) – up to three times Normal, for big screens.
 
 ## 4.9.1 (server) / 4.7.1 (extension)
 

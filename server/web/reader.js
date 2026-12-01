@@ -103,7 +103,7 @@
     b.style.setProperty("--fs", prefs.size + "px");
     b.style.setProperty("--lh", prefs.lh);
     b.classList.toggle("font-sans", prefs.font === "sans");
-    b.classList.remove("w-narrow", "w-wide");
+    b.classList.remove("w-narrow", "w-wide", "w-xwide");
     if (prefs.width !== "normal") b.classList.add("w-" + prefs.width);
     $("s-size").textContent = prefs.size + " px";
     const mark = (id, v) => $(id).querySelectorAll("button").forEach(x => x.classList.toggle("on", x.dataset.v === String(v)));

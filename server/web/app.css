@@ -106,7 +106,7 @@ input[type=search]:focus, select:focus { outline: 2px solid var(--accent); outli
 
 /* ---------- reader ---------- */
 body.reader { --fs: 19px; --lh: 1.7; --mw: 40rem; }
-body.reader.w-narrow { --mw: 34rem; } body.reader.w-wide { --mw: 52rem; }
+body.reader.w-narrow { --mw: 34rem; } body.reader.w-wide { --mw: 52rem; } body.reader.w-xwide { --mw: 120rem; }
 #progressbar { position: fixed; top: 0; left: 0; right: 0; height: 3px; z-index: 10; }
 #progressbar > div { height: 100%; width: 0; background: var(--accent); }
 .readbar { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; gap: .7rem;

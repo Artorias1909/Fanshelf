@@ -492,7 +492,7 @@ Details is open is remembered.
   list, the progress bar (now for the whole story), bookmarks and your saved position follow along. Click 📜
   again (**Back to chapter view**) to return to one chapter per page – at the same place. Your choice is
   remembered in this browser.
-- **Display (“Aa”):** design (Classic / Arcane / Starlight, see 10.6), effects on/off, theme (Light / Sepia / Dark), font, size, width (Narrow / Normal / Wide) and line
+- **Display (“Aa”):** design (Classic / Arcane / Starlight, see 10.6), effects on/off, theme (Light / Sepia / Dark), font, size, width (Narrow / Normal / Wide / Extra wide – about three times Normal, for big screens) and line
   spacing (Tight / Normal / Loose). The settings are remembered.
 - **Progress** is saved automatically while you scroll. When you reach the end of the last chapter, the story
   is marked as read.
