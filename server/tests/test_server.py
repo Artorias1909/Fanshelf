@@ -1316,6 +1316,22 @@ class NetworkModeTest(unittest.TestCase):
         self.assertIn('"pbkdf2_sha256$', (Path(self.tmp.name) / "config.json").read_text(), "only the hash is stored")
         self.assertNotIn("geheim1234", (Path(self.tmp.name) / "config.json").read_text())
 
+    def test_password_set_while_running(self):
+        """``--set-password`` runs in a second process (docker compose exec): the running server must use it at once."""
+        sys.path.insert(0, str(ROOT))
+        from core import auth
+        cfg_path = Path(self.tmp.name) / "config.json"
+        cfg = json.loads(cfg_path.read_text())
+        old = cfg["password_hash"]
+        try:
+            cfg["password_hash"] = auth.hash_password("neues-passwort")
+            cfg_path.write_text(json.dumps(cfg))
+            self.assertEqual(self.req("POST", "/api/login", {"password": "neues-passwort"})[0], 200)
+            self.assertEqual(self.req("POST", "/api/login", {"password": "geheim1234"})[0], 403, "the old one no longer works")
+        finally:
+            cfg["password_hash"] = old
+            cfg_path.write_text(json.dumps(cfg))
+
     def test_wishlist_devices_lease(self):
         j = lambda *a, **k: json.loads(self.req(*a, token=True, **k)[1])  # noqa: E731
         st, raw, _ = self.req("POST", "/api/wishlist", {"url": "https://www.fanfiction.net/s/4242/1/X"}, token=True)

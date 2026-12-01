@@ -1,10 +1,12 @@
 # Changelog
 
 Server (`workspace_python/Fanshelf`) and extension (`workspace_firefox_addons/Fanshelf`) have their own version
-numbers; where possible they are kept in step (server 4.9.0, extension 4.7.1).
+numbers; where possible they are kept in step (server 4.9.1, extension 4.7.1).
 
-## 4.7.1 (extension)
+## 4.9.1 (server) / 4.7.1 (extension)
 
+- **A password set with `--set-password` works at once:** the running server reads it from `config.json` on each
+  login instead of only at startup (with Docker, `docker compose exec … --set-password` runs in a second process).
 - **Connecting to a server works in Firefox:** the access is now asked for the address without the port
   (`http://192.168.2.42/*`) – Firefox ignored the permission with port, so the check failed with
   “No Fanshelf answers at this address” (*CORS Missing Allow Origin*).

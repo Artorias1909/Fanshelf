@@ -259,13 +259,22 @@ class Handler(BaseHTTPRequestHandler):
         """Reader; the story comes from ``?id=``."""
         self._page("reader.html")
 
+    def _password(self):
+        """The app password's hash – read from config.json each time, so ``--set-password`` in a second process
+        (``docker compose exec …``) takes effect without a restart."""
+        try:
+            cfg = json.loads((Path(self.lib.path).parent / "config.json").read_text("utf-8"))
+            return cfg.get("password_hash") or self.password_hash
+        except (OSError, ValueError):
+            return self.password_hash
+
     @route("GET", r"/login")
     def page_login(self, query):
         """Login (network mode); locally straight to the library."""
         if not self.network or self._logged_in():
             return self._send(303, b"", headers={"Location": "/"})
         html = (WEB_DIR / "login.html").read_text("utf-8").replace("{{LANG}}", self.lib.get_settings()["language"])
-        if not self.password_hash:
+        if not self._password():
             html = html.replace('<meta name="fs-nopassword" content="0">', '<meta name="fs-nopassword" content="1">')
         self._send(200, html, "text/html; charset=utf-8", {"Content-Security-Policy": PAGE_CSP})
 
@@ -727,9 +736,10 @@ class Handler(BaseHTTPRequestHandler):
         if self.login_guard.blocked(addr):
             return self._err(429, "too many attempts", "login_blocked")
         p = self._json_body()
-        if not self.password_hash:
+        stored = self._password()
+        if not stored:
             return self._err(403, "no password set", "no_password")
-        if not auth.verify_password(str(p.get("password") or ""), self.password_hash):
+        if not auth.verify_password(str(p.get("password") or ""), stored):
             self.login_guard.fail(addr)
             time.sleep(1)
             return self._err(403, "wrong password", "wrong_password")
