@@ -51,10 +51,13 @@ async function loadConfig() {
  * permission); here pair.js is registered for that address, so the library pages there pair the extension
  * (after logging in) like the local ones do. Firefox re-registers on every start, Chrome keeps it.
  */
+/** Match pattern for a server origin. Without the port: Firefox ignores host permissions, content scripts and
+ * tab queries whose pattern names a port (requests then fail with "CORS Missing Allow Origin"). */
+const originPattern = origin => { const u = new URL(origin); return `${u.protocol}//${u.hostname}/*`; };
 const isLocal = origin => /^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/.test(origin || "");
 let remoteScript = null;
 async function registerRemote(origin) {
-  const matches = [origin + "/*"];
+  const matches = [originPattern(origin)];
   if (browser.scripting && browser.scripting.registerContentScripts && FanshelfEnv.isServiceWorker) {
     await browser.scripting.unregisterContentScripts({ ids: ["fanshelf-pair"] }).catch(() => {});
     await browser.scripting.registerContentScripts([{ id: "fanshelf-pair", matches, js: ["lib/compat.js", "pair.js"], runAt: "document_idle" }]);
@@ -70,7 +73,7 @@ async function setRemote(origin) {
     state.remote = null;
     await browser.storage.local.set({ remote: null });
   } else {
-    if (!(await browser.permissions.contains({ origins: [origin + "/*"] }))) throw new Error("no_permission");
+    if (!(await browser.permissions.contains({ origins: [originPattern(origin)] }))) throw new Error("no_permission");
     await registerRemote(origin);
     state.remote = origin;
     await browser.storage.local.set({ remote: origin });
@@ -167,7 +170,7 @@ async function pair(server, token, confirmed = false) {
 const SITE_TABS = { ao3: ["https://archiveofourown.org/*"], ffnet: ["https://www.fanfiction.net/*"] };
 const CONTENT_TABS = ["https://archiveofourown.org/*", "https://www.fanfiction.net/*", "https://fanfiction.net/*"];
 const LOCAL_TABS = ["http://127.0.0.1/*", "http://localhost/*"];
-const libraryTabs = () => (state.remote ? [...LOCAL_TABS, state.remote + "/*"] : LOCAL_TABS);
+const libraryTabs = () => (state.remote ? [...LOCAL_TABS, originPattern(state.remote)] : LOCAL_TABS);
 
 /** All tabs that get live messages: AO3/FF.net + the Fanshelf library. */
 async function liveTabs() {

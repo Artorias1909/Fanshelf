@@ -39,8 +39,8 @@ const $ = id => document.getElementById(id);
     const origin = normalize($("addr").value);
     if (!origin) return say(t("c.bad"), true);
     say(t("c.perm"));
-    // must be called right in the click handler (user gesture)
-    const ok = await browser.permissions.request({ origins: [origin + "/*"] }).catch(() => false);
+    // must be called right in the click handler (user gesture); no port in the pattern – Firefox ignores such patterns
+    const ok = await browser.permissions.request({ origins: [new URL(origin).protocol + "//" + new URL(origin).hostname + "/*"] }).catch(() => false);
     if (!ok) return say(t("c.denied"), true);
     try {
       const r = await fetch(origin + "/api/health");

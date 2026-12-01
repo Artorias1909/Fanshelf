@@ -729,9 +729,9 @@ lib.upsert_story(dict(site="ao3", sid="7001", url="https://archiveofourown.org/w
     const pairMsg = { type: "pair", server: remote, token: server.token };
     assert.strictEqual(await ext.bgDirect(pairMsg, { url: remote + "/" }), false, "an unknown address may not pair");
     await assert.rejects(ext.bgSend({ type: "setRemote", origin: remote }), /no_permission/);
-    ext.granted.add(remote + "/*");
+    ext.granted.add("http://192.168.2.42/*");                          // Firefox: patterns without port
     assert.strictEqual(await ext.bgSend({ type: "setRemote", origin: remote }), true);
-    assert.deepStrictEqual(JSON.parse(JSON.stringify(ext.registered.at(-1).matches)), [remote + "/*"], "pair.js registered for the server");
+    assert.deepStrictEqual(JSON.parse(JSON.stringify(ext.registered.at(-1).matches)), ["http://192.168.2.42/*"], "pair.js registered for the server (pattern without port)");
     assert.strictEqual(await ext.bgDirect({ ...pairMsg, server: "http://evil.example" }, { url: remote + "/" }), false, "only its own origin");
     assert.strictEqual(ext.bg.state.remote, remote);
     await ext.bgSend({ type: "setRemote", origin: server.base });       // back to the test server (127.0.0.1)

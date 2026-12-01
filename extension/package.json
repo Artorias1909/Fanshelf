@@ -1,6 +1,6 @@
 {
   "name": "fanshelf-extension",
-  "version": "4.7.0",
+  "version": "4.7.1",
   "private": true,
   "description": "Browser extension for Fanshelf (Firefox and Chrome): download button and crawler for AO3 and FanFiction.net",
   "scripts": {
