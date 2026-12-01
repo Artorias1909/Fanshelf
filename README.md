@@ -26,11 +26,12 @@ Fanshelf has two parts that work together:
 6. [Installation – macOS](#6-installation--macos)
 7. [Installing the browser extension (Firefox or Chrome)](#7-installing-the-browser-extension-firefox-or-chrome)
 8. [First steps](#8-first-steps)
-9. [What exactly happens on your computer](#9-what-exactly-happens-on-your-computer)
-10. [Updating, moving and uninstalling](#10-updating-moving-and-uninstalling)
-11. [Security and privacy](#11-security-and-privacy)
-12. [Limitations](#12-limitations)
-13. [Documentation, development and tests](#13-documentation-development-and-tests)
+9. [Optional: Fanshelf on a home server](#9-optional-fanshelf-on-a-home-server)
+10. [What exactly happens on your computer](#10-what-exactly-happens-on-your-computer)
+11. [Updating, moving and uninstalling](#11-updating-moving-and-uninstalling)
+12. [Security and privacy](#12-security-and-privacy)
+13. [Limitations](#13-limitations)
+14. [Documentation, development and tests](#14-documentation-development-and-tests)
 
 ---
 
@@ -158,7 +159,8 @@ Fanshelf has two parts that work together:
 
 - Switch on **home network access** in the settings: a second, **read-only** server on port 7342 with a
   password, reachable only from private networks (your Wi-Fi), optionally with **HTTPS**.
-- **In the phone's browser** you get the full reader.
+- **In the phone's browser** you get the full reader – with swipe and tap gestures. (With Fanshelf on a
+  [home server](#9-optional-fanshelf-on-a-home-server) the phone uses the full app instead, as a home-screen app.)
 - **OPDS catalog** for KOReader, Moon+ Reader, Readest and others – browse your library and download stories
   as EPUB.
 - **Reading progress sync:** Fanshelf contains a KOReader-compatible sync server. KOReader (Android, Kobo,
@@ -197,7 +199,7 @@ No administrator or root rights are needed anywhere.
    - If Windows shows *“Windows protected your PC”* (SmartScreen, because the file came from the internet),
      click **More info → Run anyway**.
    - A console window shows what happens and ends with
-     `Fanshelf 4.8.0 is running: http://127.0.0.1:7341/`. Your browser opens the library.
+     `Fanshelf 4.9.2 is running: http://127.0.0.1:7341/`. Your browser opens the library.
 4. **Install the browser extension** (Firefox or Chrome) → [section 7](#7-installing-the-browser-extension-firefox-or-chrome).
 
 **What `install.bat` does, in order** (it runs `install.ps1` with PowerShell and keeps the window open):
@@ -236,7 +238,7 @@ cd Fanshelf/server
 ./install.sh
 ```
 
-At the end you see `✓ Fanshelf 4.8.0 is running: http://127.0.0.1:7341/`. Open that address in Firefox or Chrome and
+At the end you see `✓ Fanshelf 4.9.2 is running: http://127.0.0.1:7341/`. Open that address in Firefox or Chrome and
 install the extension ([section 7](#7-installing-the-browser-extension-firefox-or-chrome)).
 
 Needed: `python3` (3.9+), `systemd` (user services) and `curl` (for the final check) – all common desktop
@@ -360,9 +362,42 @@ checks or searches run, and the crawler alarm wakes it up as usual. In Firefox i
 
 Every function is explained step by step in the **[User Guide](server/docs/USER_GUIDE.md)**.
 
-## 9. What exactly happens on your computer
+## 9. Optional: Fanshelf on a home server
 
-### 9.1 Everything Fanshelf creates or changes
+Everything above is the normal setup: Fanshelf runs on **your computer** and only that computer can reach it.
+That stays the default and needs nothing else.
+
+If you have an always-on machine at home (a mini PC, a NAS with Docker, a Raspberry Pi), Fanshelf can live
+there instead – then **all your devices share one library**: open `http://<server-ip>:7341` on the PC, the
+MacBook or the iPhone, log in, read.
+
+| | Home server | PC / Mac with the extension | iPhone / tablet |
+|---|---|---|---|
+| Library, reader, statistics, settings | keeps and serves them | in the browser | in the browser or as a home-screen app |
+| Saving, authors/series, import, Discover, web search | – | ✓ (the extension downloads, the server stores) | **Fetch later:** paste a link, the next PC/Mac downloads it |
+| Crawler for new chapters | – | ✓ while the browser is open – several computers take turns | – |
+
+The server never contacts AO3 or FF.net itself and needs **no browser** – downloads still happen in your
+browser, with your logins and past Cloudflare.
+
+```bash
+git clone https://github.com/Artorias1909/Fanshelf.git && cd Fanshelf/server
+docker compose -f docker/docker-compose.yml up -d --build
+docker compose -f docker/docker-compose.yml exec fanshelf python3 fanshelf.py --set-password
+```
+
+Without Docker: `python3 fanshelf.py --host 0.0.0.0` (then `--set-password` once). In this **network mode**
+every page needs a login (password stored as a hash, sessions for 180 days, brute-force protection), and the
+server only answers devices from private networks and VPNs. Then, on each PC/Mac: extension icon →
+**Connect to a server …** → enter the server's address → allow access → log in once. **Fanshelf on this
+computer** in the same place switches back to a local installation at any time.
+
+Step by step, incl. moving an existing library, iPhone home screen, bookmarklet and iOS shortcut:
+[User Guide 3.5](server/docs/USER_GUIDE.md#35-on-a-home-server-docker).
+
+## 10. What exactly happens on your computer
+
+### 10.1 Everything Fanshelf creates or changes
 
 | What | Windows | Linux | macOS |
 |---|---|---|---|
@@ -383,7 +418,7 @@ Every function is explained step by step in the **[User Guide](server/docs/USER_
 
 On Linux and macOS the data folder is made private (folders `700`, files `600`) at every start.
 
-### 9.2 Processes and ports
+### 10.2 Processes and ports
 
 | | Windows | Linux / macOS |
 |---|---|---|
@@ -394,7 +429,7 @@ On Linux and macOS the data folder is made private (folders `700`, files `600`) 
 The first time home network access is switched on, Windows asks whether Python may accept connections – allow
 **private networks** only. On Linux you may have to open the port in your firewall yourself (see the guide).
 
-### 9.3 What Fanshelf does *not* do
+### 10.3 What Fanshelf does *not* do
 
 - **No administrator or root rights**, no system services, no drivers, no registry entries, no changes to
   `PATH`.
@@ -407,7 +442,7 @@ The first time home network access is switched on, Windows asks whether Python m
 - **Nothing reachable from the internet.** The library listens on `127.0.0.1` only; the optional home network
   access refuses public addresses.
 
-### 9.4 While it runs
+### 10.4 While it runs
 
 - **Idle:** the server sleeps until a request arrives; once an hour it checks whether today's backup exists and
   whether the daily look for a new release is due.
@@ -418,7 +453,7 @@ The first time home network access is switched on, Windows asks whether Python m
 - **After an update of the files** (e.g. `git pull`): with auto-reload the server restarts by itself within a
   few seconds; web pages apply on the next reload.
 
-## 10. Updating, moving and uninstalling
+## 11. Updating, moving and uninstalling
 
 **Update**
 
@@ -446,10 +481,13 @@ The first time home network access is switched on, Windows asks whether Python m
 
 The uninstall script never deletes your library.
 
-## 11. Security and privacy
+## 12. Security and privacy
 
 - **Local only:** the library server binds to `127.0.0.1`; a Host-header check blocks DNS-rebinding tricks;
   no CORS, so other websites can neither read nor change anything.
+- **On a home server** (network mode, only if you start it that way): login with a password for every page,
+  private networks and VPNs only, the extension pairs only with the address you entered. Never forward port
+  7341 on your router either.
 - **Write token:** every change (save, delete, settings) needs a random token that only Fanshelf's pages and
   the extension know. A different server or token is never accepted silently – you confirm it in the popup.
 - **Safe content:** HTML from fics is cleaned with an allow-list (no scripts, event handlers, `javascript:`
@@ -461,7 +499,7 @@ The uninstall script never deletes your library.
   and never passes cookies or passwords on.
 - Full threat model and residual risks: [server/docs/SECURITY.md](server/docs/SECURITY.md).
 
-## 12. Limitations
+## 13. Limitations
 
 - The **crawler and downloads need your browser (Firefox or Chrome) to be open** – the server alone cannot fetch anything, by design.
 - **FF.net is slow by necessity:** about 1.3–1.8 s per chapter to respect its rate limits – 120 chapters take
@@ -470,7 +508,7 @@ The uninstall script never deletes your library.
 - Chrome: the extension is loaded in developer mode (not from the Chrome Web Store); Safari is not supported.
 - macOS has no installer or autostart yet; the data folder there follows the Linux layout.
 
-## 13. Documentation, development and tests
+## 14. Documentation, development and tests
 
 | Document | For |
 |---|---|
