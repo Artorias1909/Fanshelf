@@ -1,7 +1,19 @@
 # Changelog
 
 Server (`workspace_python/Fanshelf`) and extension (`workspace_firefox_addons/Fanshelf`) have their own version
-numbers; where possible they are kept in step (server 4.9.3, extension 4.7.1).
+numbers; where possible they are kept in step (server 4.9.4, extension 4.7.1).
+
+## 4.9.4 (server) – Pairings
+
+- **Filter by pairing:** a new **Pairings** select in the library filters lists every pairing with how many stories
+  have it, the most frequent first. The filter shows as a chip, and the address (`/?pair=…`) can be bookmarked.
+- **Pairings on the cards:** every card lists its pairings as links (♥ Harry Potter/Hermione Granger); a click filters
+  the library by it. They no longer repeat in the grey tag line.
+- **FF.net and AO3 together:** FF.net's short names are expanded to the full AO3 names of the library
+  (“Harry P./Hermione G.” → “Harry Potter/Hermione Granger”, also “N. Tonks”, “Natasha Romanov (Marvel)”); if
+  several full names fit, the one that clearly dominates wins. With your library the top pairing went from 120 to
+  198 stories.
+- **Statistics:** the pairings link to the library filter, and **Show all … pairings** folds out the complete list.
 
 ## 4.9.3 (server)
 

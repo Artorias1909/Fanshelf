@@ -90,6 +90,52 @@ const Authors = (() => {
   }
 
   /**
+   * FF.net abbreviates names ("Harry P.", "N. Tonks"), AO3 doesn't ("Harry Potter", "Nymphadora Tonks"). So the same
+   * character or pairing isn't counted twice, short names are mapped to the full AO3 name – but only if exactly one
+   * full name of the library fits – or one clearly dominates (first name + initial of the last name, or initial + last name).
+   * → {character(name), pairing(p)}
+   */
+  function expander(stories) {
+    const forms = full => {
+      const w = full.replace(/\s*\([^)]*\)\s*$/, "").split(/\s+/).filter(Boolean);   // "Natasha Romanov (Marvel)"
+      if (w.length < 2) return [];
+      const last = w[w.length - 1];
+      return [`${w[0]} ${last[0]}.`, `${w[0][0]}. ${last}`, ...(w.length > 2 ? [`${w[0]} ${w[1][0]}.`] : [])];
+    };
+    const candidates = new Map();
+    for (const s of stories) {
+      if (s.site !== "ao3") continue;
+      const tg = workTags(s);
+      for (const name of [...tg.characters, ...tg.pairings.flatMap(p => p.split(/\/| & /))])
+        for (const k of forms(name.trim())) {
+          if (/\.$|^\S\. /.test(name.trim())) continue;                    // an abbreviation itself
+          const c = candidates.get(k) || candidates.set(k, new Map()).get(k);
+          c.set(name.trim(), (c.get(name.trim()) || 0) + 1);
+        }
+    }
+    // one full name, or one that clearly dominates ("Harry Potter" 1161× vs. "Harry James Potter" 1×)
+    const best = new Map();
+    for (const [k, c] of candidates) {
+      const [top, n] = [...c].sort((a, b) => b[1] - a[1])[0], total = [...c.values()].reduce((a, b) => a + b, 0);
+      if (n / total >= 0.9) best.set(k, top);
+    }
+    const full = n => best.get(n.trim()) || n.trim();
+    return {
+      character: full,
+      pairing: p => pairing(p.includes(" & ") ? p.split(" & ").map(full).join(" & ") : p.split("/").map(full).join("/")),
+    };
+  }
+
+  /** Pairings of every story, FF.net short names expanded → Map story → [pairing]. */
+  function pairingsOf(stories) {
+    const names = expander(stories);
+    return new Map(stories.map(s => {
+      const p = workTags(s).pairings;
+      return [s, s.site === "ao3" ? p : [...new Set(p.map(names.pairing))]];
+    }));
+  }
+
+  /**
    * Weight of a story for "favorites" (statistics) and suggestions (Discover):
    * 1 per story, read +2, reading +1, dropped −0.5, favorite +3,
    * own rating: 5★ +3, 4★ +1.5, 3★ ±0, 2★ −1.5, 1★ −3.
@@ -155,6 +201,6 @@ const Authors = (() => {
     return { missing, updates, have };
   }
 
-  return { key, parse, build, stats, compare, topTags, workTags, pairing, fandomBase, weight };
+  return { key, parse, build, stats, compare, topTags, workTags, pairing, expander, pairingsOf, fandomBase, weight };
 })();
 if (typeof module !== "undefined") module.exports = Authors;

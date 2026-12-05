@@ -52,4 +52,20 @@ assert.deepStrictEqual(top.pairings, [["Harry Potter/Hermione Granger", 3], ["Ha
   "A/B = B/A, FF.net pairings only from [brackets], counted once per work");
 assert.deepStrictEqual(top.genres, [["Fluff", 2], ["Romance", 2], ["Time Travel", 2], ["Humor", 1]]);
 assert.deepStrictEqual(A.workTags(works[3]).pairings, [], "no pairing without brackets");
-console.log("✓ Authors: pseuds, co-authors, both sites, Anonymous, numbers, online matching, frequent tags");
+// pairings for the library filter: FF.net short names → the full AO3 names of the library
+const lib = [
+  { site: "ao3", fandoms: [], tags: { relationships: ["Hermione Granger/Harry Potter"], characters: ["Harry Potter", "Nymphadora Tonks"] } },
+  { site: "ao3", fandoms: [], tags: { relationships: ["Daphne Greengrass/Draco Malfoy", "Daphne Gray/Draco Malfoy"], characters: [] } },
+  { site: "ao3", fandoms: [], tags: { relationships: ["Harry Potter/Ginny Weasley"], characters: ["Harry Potter"] } },
+  { site: "ffnet", fandoms: [], tags: { characters: ["[Harry P., Hermione G.] N. Tonks"] } },
+  { site: "ffnet", fandoms: [], tags: { characters: ["[Harry P., N. Tonks, Arya]"] } },
+  { site: "ffnet", fandoms: [], tags: { characters: ["Harry P., Hermione G."] } },
+  { site: "ffnet", fandoms: [], tags: { characters: ["[Daphne G., Draco M.]"] } },
+];
+assert.deepStrictEqual([...A.pairingsOf(lib).values()], [["Harry Potter/Hermione Granger"], ["Daphne Greengrass/Draco Malfoy", "Daphne Gray/Draco Malfoy"],
+  ["Ginny Weasley/Harry Potter"], ["Harry Potter/Hermione Granger"], ["Arya/Harry Potter/Nymphadora Tonks"], [], ["Daphne G./Draco Malfoy"]],
+  "short names expanded, ambiguous ones (Daphne Greengrass/Gray) stay, A/B = B/A, no pairing without brackets");
+// a clearly dominant full name wins ("Harry Potter" 9× vs. "Harry James Potter" 1×)
+const many = [...Array(9)].map(() => ({ site: "ao3", fandoms: [], tags: { relationships: [], characters: ["Harry Potter"] } }));
+assert.strictEqual(A.expander([...many, { site: "ao3", fandoms: [], tags: { relationships: [], characters: ["Harry James Potter"] } }]).character("Harry P."), "Harry Potter");
+console.log("✓ Authors: pseuds, co-authors, both sites, Anonymous, numbers, online matching, frequent tags, pairings");

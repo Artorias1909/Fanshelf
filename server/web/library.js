@@ -40,7 +40,7 @@
   const queuePopover = QueuePopover(ctx);
 
   // ---------------------------------------------------------------- filter controls
-  const controls = ["q", "f-site", "f-fandom", "f-author", "f-series", "f-status", "f-shelf", "f-rating", "f-read", "f-fav", "f-new", "sort"];
+  const controls = ["q", "f-site", "f-fandom", "f-pair", "f-author", "f-series", "f-status", "f-shelf", "f-rating", "f-read", "f-fav", "f-new", "sort"];
   // the logo on the other pages links to /?reset=1: start without filters (the sort order stays)
   if (new URLSearchParams(location.search).has("reset")) {
     save("fs-lib-filters", { sort: store("fs-lib-filters", {}).sort });
@@ -50,6 +50,7 @@
   }
   const savedFilters = store("fs-lib-filters", {});
   let pendingAuthor = new URLSearchParams(location.search).get("author");   // the link /?author=… takes precedence
+  let pendingPair = new URLSearchParams(location.search).get("pair");       // the link /?pair=… (statistics) too
 
   let searchTimer = null;
   for (const id of controls) {
@@ -61,6 +62,7 @@
     });
     else if (id === "f-shelf") el.addEventListener("change", () => (el.value === "__manage" ? openShelves() : render()));
     else if (id === "f-author") el.addEventListener("change", () => setAuthorFilter(el.value));
+    else if (id === "f-pair") el.addEventListener("change", () => setPairFilter(el.value, { scroll: false }));
     else el.addEventListener("change", render);
   }
 
@@ -82,6 +84,7 @@
     }
     const url = new URL(location.href);
     url.searchParams.delete("author");
+    url.searchParams.delete("pair");
     history.replaceState(null, "", url);
     render();
     if (!keepSearch) window.scrollTo({ top: 0, behavior: "smooth" });
@@ -89,7 +92,7 @@
   $("f-reset").addEventListener("click", () => resetFilters({ keepSearch: true }));
 
   // ---------------------------------------------------------------- filter panel + chips of the active filters
-  const FILTERS = ["f-site", "f-fandom", "f-author", "f-series", "f-status", "f-shelf", "f-rating", "f-read", "f-fav", "f-new"];
+  const FILTERS = ["f-site", "f-fandom", "f-pair", "f-author", "f-series", "f-status", "f-shelf", "f-rating", "f-read", "f-fav", "f-new"];
   const panel = $("f-panel"), toggle = $("f-toggle");
   function showPanel(open) {
     panel.hidden = !open;
@@ -109,7 +112,7 @@
       const label = el.type === "checkbox" ? el.parentElement.textContent.trim() : el.options[el.selectedIndex].textContent.trim();
       chips.push(h("button", { type: "button", class: "chip f-chip", title: t("f.remove"), onclick: () => {
         if (el.type === "checkbox") el.checked = false; else el.value = "";
-        id === "f-author" ? setAuthorFilter("") : render();
+        id === "f-author" ? setAuthorFilter("") : id === "f-pair" ? setPairFilter("", { scroll: false }) : render();
       } }, label, h("span", { class: "x", "aria-hidden": "true" }, "✕")));
     }
     const tag = activeTag();
@@ -169,6 +172,7 @@
     const list = stories.filter(s =>
       (!f["f-site"] || s.site === f["f-site"]) &&
       (!f["f-fandom"] || s.fandoms.includes(f["f-fandom"])) &&
+      (!f["f-pair"] || s._pairs.includes(f["f-pair"])) &&
       (!f["f-status"] || (f["f-status"] === "removed" ? !!s.removed_at : s.status === f["f-status"])) &&
       (!f["f-shelf"] || (f["f-shelf"] === "__none" ? !s.shelves.length : s.shelves.includes(Number(f["f-shelf"])))) &&
       (!f["f-rating"] || (f["f-rating"] === "none" ? !s.my_rating : (s.my_rating || 0) >= Number(f["f-rating"]))) &&
@@ -198,6 +202,11 @@
     stories.forEach(s => s.fandoms.forEach(f => fandomCounts.set(f, (fandomCounts.get(f) || 0) + 1)));
     fillSelect("f-fandom", t("f.allFandoms"), [...fandomCounts].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
       .map(([f, n]) => [f, `${f} (${n})`]));
+    const pairCounts = new Map();
+    stories.forEach(s => s._pairs.forEach(p => pairCounts.set(p, (pairCounts.get(p) || 0) + 1)));
+    fillSelect("f-pair", t("f.allPairs"), [...pairCounts].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], LANG))
+      .map(([p, n]) => [p, `${p} (${n})`]), pendingPair ?? undefined);
+    pendingPair = null;
     const authorList = [...authors.values()].sort((a, b) => b.stories.length - a.stories.length || a.name.localeCompare(b.name, LANG));
     fillSelect("f-author", t("f.allAuthors"), authorList.map(a => [a.key, `${a.name} (${a.stories.length})`]), pendingAuthor ?? undefined);
     pendingAuthor = null;
@@ -231,6 +240,16 @@
     key ? url.searchParams.set("author", key) : url.searchParams.delete("author");
     history.replaceState(null, "", url);
     window.scrollTo({ top: 0, behavior: "smooth" });
+    render();
+  }
+
+  /** Pairing filter; the address (/?pair=…) follows so it can be shared/reloaded. */
+  function setPairFilter(pair, { scroll = true } = {}) {
+    $("f-pair").value = pair;
+    const url = new URL(location.href);
+    pair ? url.searchParams.set("pair", pair) : url.searchParams.delete("pair");
+    history.replaceState(null, "", url);
+    if (scroll) window.scrollTo({ top: 0, behavior: "smooth" });
     render();
   }
 
@@ -304,7 +323,7 @@
     const summary = h("div", { class: "summary", title: t("card.expand") });
     summary.innerHTML = s.summary || `<p><i>${t("card.noSummary")}</i></p>`;   // sanitized on the server
     summary.addEventListener("click", () => summary.classList.toggle("open"));
-    const tagList = [...(s.tags.relationships || []), ...(s.tags.characters || []), ...(s.tags.genres || []), ...(s.tags.freeform || [])];
+    const tagList = [...(s.tags.characters || []), ...(s.tags.genres || []), ...(s.tags.freeform || [])];
     const parsedAuthors = Authors.parse(s);
 
     return h("article", { class: "card" + (s.removed_at ? " is-removed" : "") },
@@ -319,6 +338,8 @@
       badges(s),
       dates(s),
       summary,
+      s._pairs.length ? h("div", { class: "pairs" }, ...s._pairs.map(p =>
+        h("button", { class: "pair-link", title: t("card.pairTitle", { pair: p }), onclick: () => setPairFilter(p) }, "♥ " + p))) : null,
       s.my_note ? h("div", { class: "my-note", title: t("note.title") }, "✎ " + s.my_note) : null,
       tagList.length ? h("div", { class: "tags" }, tagList.slice(0, 12).join(" · ") + (tagList.length > 12 ? " …" : "")) : null,
       s.read_state !== "unread" ? h("div", { class: "progress", title: `${pct} %` }, h("div", { style: `width:${pct}%` })) : null,
@@ -606,6 +627,8 @@
     [stories, seriesList, shelves] = await Promise.all([api("GET", "/api/stories"), api("GET", "/api/series"), api("GET", "/api/shelves")]);
     cards = new WeakMap();                 // new objects → rebuild the cards
     stories.forEach(s => (s._hay = haystack(s)));
+    const pairs = Authors.pairingsOf(stories);       // FF.net short names expanded ("Harry P." → "Harry Potter")
+    stories.forEach(s => { s._pairs = pairs.get(s); s._hay += " " + s._pairs.join(" ").toLowerCase(); });
     authors = Authors.build(stories);
     fillFilters();
     render();

@@ -85,30 +85,6 @@
     : h("p", { class: "muted small" }, t("st.none"));
 
   // ---------------------------------------------------------------- computation
-  /**
-   * FF.net abbreviates names ("Harry P."), AO3 doesn't ("Harry Potter"). So the same character or
-   * pairing isn't counted twice, short names are mapped to the full AO3 name – but only if exactly
-   * one full name fits (first name + initial of the last name).
-   * → function that normalizes character lists and pairings.
-   */
-  function nameExpander(stories, tags) {
-    const short = full => { const w = full.split(/\s+/); return w.length > 1 ? `${w[0]} ${w[w.length - 1][0]}.` : null; };
-    const candidates = new Map();
-    for (const s of stories) {
-      if (s.site !== "ao3") continue;
-      const t = tags.get(s);
-      for (const name of [...t.characters, ...t.pairings.flatMap(p => p.split(/\/| & /))]) {
-        const k = short(name.trim());
-        if (k) (candidates.get(k) || candidates.set(k, new Set()).get(k)).add(name.trim());
-      }
-    }
-    const full = n => { const c = candidates.get(n.trim()); return c && c.size === 1 ? [...c][0] : n.trim(); };
-    return {
-      character: full,
-      pairing: p => Authors.pairing(p.includes(" & ") ? p.split(" & ").map(full).join(" & ") : p.split("/").map(full).join("/")),
-    };
-  }
-
   /** Weight of a story for "favorites" (Authors.weight, takes the own rating into account too). */
   const weight = Authors.weight;
 
@@ -151,7 +127,7 @@
     const authors = Authors.build(stories);
     const named = [...authors.values()].filter(a => !a.anonymous);
     const tags = new Map(stories.map(s => [s, Authors.workTags(s)]));
-    const names = nameExpander(stories, tags);
+    const names = Authors.expander(stories);
     for (const [s, tg] of tags) {
       if (s.site === "ao3") continue;
       tags.set(s, { ...tg, characters: [...new Set(tg.characters.map(names.character))], pairings: [...new Set(tg.pairings.map(names.pairing))] });
@@ -192,7 +168,7 @@
         h("div", { class: "muted small" }, t("st.favSub", { n: top.count, words: fmtNum(top.words) })),
         list.length > 1 ? h("div", { class: "muted small fav-next" }, t("st.then", { list: list.slice(1, 3).map(x => x.value).join(", ") })) : null);
     };
-    const pairScore = tally(stories, by("pairings"), "score");
+    const pairScore = tally(stories, by("pairings"), "score").map(e => ({ ...e, href: `/?pair=${encodeURIComponent(e.value)}` }));
     const fandomScore = tally(stories, by("fandoms"), "score");
     const genreScore = tally(stories, by("genres"), "score");
     const charScore = tally(stories, by("characters"), "score");
@@ -239,9 +215,15 @@
     // ---- top lists
     const topRows = list => list.slice(0, TOP).map(e => ({ label: e.value, value: e.count, href: e.href,
       title: `${e.value}: ${fmtNum(e.count)} · ${fmtNum(e.words)} ${t("st.wordsUnit")}` }));
+    // pairings link to the library filter; all of them fold out below the top 10
+    const pairRows = tally(stories, by("pairings")).map(e => ({ ...e, href: `/?pair=${encodeURIComponent(e.value)}` }));
+    const allPairs = pairRows.length > TOP ? h("details", { class: "st-all" },
+      h("summary", {}, t("st.allPairs", { n: fmtNum(pairRows.length) })),
+      h("ol", { class: "st-list" }, ...pairRows.map(e => h("li", {}, h("a", { href: e.href }, e.value),
+        h("span", { class: "muted small" }, ` · ${fmtNum(e.count)}`))))) : null;
     const authorCount = [...authorScore].sort((a, b) => b.count - a.count || b.words - a.words);
     const tops = section(t("st.tops"), t("st.topsHint"), h("div", { class: "st-grid" },
-      card(t("au.tag.pairings"), bars(topRows(tally(stories, by("pairings"))))),
+      card(t("au.tag.pairings"), bars(topRows(pairRows)), allPairs),
       card(t("st.authors"), bars(topRows(authorCount))),
       card(t("au.tag.fandoms"), bars(topRows(tally(stories, by("fandoms"))))),
       card(t("au.tag.genres"), bars(topRows(tally(stories, by("genres"))))),
