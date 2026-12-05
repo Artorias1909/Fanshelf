@@ -254,10 +254,20 @@
     const years = new Map();
     stories.forEach(s => { const y = (s.published || "").slice(0, 4); if (/^\d{4}$/.test(y)) years.set(y, (years.get(y) || 0) + 1); });
     const yearKeys = [...years.keys()].sort();
+    // ongoing stories by the age of their last update on the site
+    const ongoing = stories.filter(s => s.status !== "complete" && !s.removed_at && (s.updated || s.published));
+    const quietDays = s => FS.daysSince(s.updated || s.published);
+    const BUCKETS = [["st.b1m", 30], ["st.b6m", 182], ["st.b1y", 365], ["st.b2y", 730], ["st.b5y", 1826], ["st.b5p", Infinity]];
+    const bucketCount = BUCKETS.map(() => 0);
+    ongoing.forEach(s => { bucketCount[BUCKETS.findIndex(([, max]) => quietDays(s) < max)]++; });
+    const quietest = [...ongoing].sort((a, b) => quietDays(b) - quietDays(a)).slice(0, 5);
     const timeline = section(t("st.time"), null, h("div", { class: "st-grid wide" },
       card(t("st.addedPerMonth"), columns(months.map(m => ({ label: m.label, value: added.get(m.key).n,
         title: `${m.long}: ${fmtNum(added.get(m.key).n)} · ${fmtNum(added.get(m.key).w)} ${t("st.wordsUnit")}` })))),
-      yearKeys.length ? card(t("st.publishedPerYear"), columns(yearKeys.map(y => ({ label: yearKeys.length > 12 ? "’" + y.slice(2) : y, value: years.get(y), title: `${y}: ${fmtNum(years.get(y))}` })))) : null));
+      yearKeys.length ? card(t("st.publishedPerYear"), columns(yearKeys.map(y => ({ label: yearKeys.length > 12 ? "’" + y.slice(2) : y, value: years.get(y), title: `${y}: ${fmtNum(years.get(y))}` })))) : null),
+      h("div", { class: "st-grid" },
+        card(t("st.lastUpdate"), bars(BUCKETS.map(([key], i) => ({ label: t(key), value: bucketCount[i] })))),
+        card(t("st.longestQuiet"), storyList(quietest, s => `${FS.fmtDay(s.updated || s.published)} · ${FS.since(s.updated || s.published)}`))));
 
     // ---- records
     const longest = [...stories].sort((a, b) => b.words - a.words).slice(0, 5);
@@ -267,7 +277,7 @@
     const records = section(t("st.records"), null, h("div", { class: "st-grid" },
       card(t("st.longest"), storyList(longest, s => `${fmtNum(s.words)} ${t("st.wordsUnit")} · ${s.chapter_count} ${t("st.chUnit")}`)),
       card(t("st.pileTop"), storyList(pile, s => `${fmtNum(s.words)} ${t("st.wordsUnit")} · ${fmtTime(s.words)}`)),
-      card(t("st.oldest"), storyList(oldest, s => s.published)),
+      card(t("st.oldest"), storyList(oldest, s => `${FS.fmtDay(s.published)} · ${FS.since(s.published)}`)),
       card(t("st.best"), storyList(best, s => "★".repeat(s.my_rating))),
       card(t("st.removedList"), storyList([...removed].sort((a, b) => b.removed_at - a.removed_at).slice(0, 5), s => FS.ago(s.removed_at)))));
 

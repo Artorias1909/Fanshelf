@@ -253,7 +253,8 @@
       [t("i.fandom"), s.fandoms.join(", ")], [t("i.rating"), s.rating], [t("i.language"), s.language],
       [t("i.status"), t("status." + (s.status || "in_progress"))],
       [t("i.size"), t("i.sizeVal", { words: fmtNum(s.words), n: s.chapter_count, total: s.chapters_total || "?" })],
-      [t("i.published"), s.published], [t("i.updated"), s.updated]];
+      [t("i.published"), s.published && `${FS.fmtDay(s.published)} (${FS.since(s.published)})`],
+      [t(s.status === "complete" ? "i.finished" : "i.updated"), s.updated && `${FS.fmtDay(s.updated)} (${FS.since(s.updated)})`]];
     for (const x of s.series || []) rows.push([t("i.series"), t("i.seriesVal", { name: x.name, part: x.part || "?", total: x.total || "?" })]);
     for (const [k, v] of Object.entries(s.tags || {})) if (v && v.length && k !== "series" && k !== "fandom_tags") rows.push([t("i." + k), v.join(", ")]);
     const summary = h("div", { class: "prose", style: "font-size:1rem" });

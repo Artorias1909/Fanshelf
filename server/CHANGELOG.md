@@ -1,7 +1,18 @@
 # Changelog
 
 Server (`workspace_python/Fanshelf`) and extension (`workspace_firefox_addons/Fanshelf`) have their own version
-numbers; where possible they are kept in step (server 4.9.2, extension 4.7.1).
+numbers; where possible they are kept in step (server 4.9.3, extension 4.7.1).
+
+## 4.9.3 (server)
+
+- **Dates on every card:** when the story was first posted and when it was last updated on AO3/FF.net, with how long
+  ago – in days, from one year on in years and months (“Letztes Update 21.09.2026 (vor 75 Tagen)”, “vor 2 Jahren und
+  3 Monaten”). Finished stories say when they were finished instead (“beendet am 20.05.2022 …”). The reader's
+  details show the same.
+- **Two new sort orders:** *Last update (per site)* and *Published (newest first)*. The old “Recently updated” sort
+  (time of the download) is now called *Recently downloaded*.
+- **Statistics:** ongoing stories grouped by the age of their last update, and the five that have been quiet the
+  longest; the oldest stories show their age.
 
 ## 4.9.2 (server)
 

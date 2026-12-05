@@ -180,6 +180,33 @@ const FS = (() => {
     return t("ago.d", { n: Math.floor(s / 86400) });
   }
 
+  /** Dates from AO3/FF.net ("2026-09-21") → local date: 21.09.2026 / Sep 21, 2026. */
+  const dateFormat = new Intl.DateTimeFormat(LANG === "en" ? "en-US" : "de-DE",
+    LANG === "en" ? { year: "numeric", month: "short", day: "numeric" } : { year: "numeric", month: "2-digit", day: "2-digit" });
+  function parseDay(iso) {
+    const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso || "");
+    return m ? new Date(+m[1], m[2] - 1, +m[3]) : null;
+  }
+  function fmtDay(iso) { const d = parseDay(iso); return d ? dateFormat.format(d) : (iso || ""); }
+  /** Whole days since a site date (null if unknown). */
+  function daysSince(iso) {
+    const d = parseDay(iso), now = new Date();
+    return d ? Math.round((new Date(now.getFullYear(), now.getMonth(), now.getDate()) - d) / 86400000) : null;
+  }
+  /** How long ago: "heute", "gestern", "vor 75 Tagen"; from one year on "vor 2 Jahren und 3 Monaten". */
+  function since(iso) {
+    const d = parseDay(iso);
+    if (!d) return "";
+    const now = new Date(), days = daysSince(iso);
+    const months = (now.getFullYear() - d.getFullYear()) * 12 + now.getMonth() - d.getMonth() - (now.getDate() < d.getDate() ? 1 : 0);
+    if (days <= 0) return t("age.today");
+    if (days === 1) return t("age.yesterday");
+    if (months < 12) return t("age.days", { n: days });
+    const y = Math.floor(months / 12), m = months % 12;
+    const years = t(y === 1 ? "age.yr1" : "age.yrN", { n: y });
+    return t("age.ago", { x: m ? years + t("age.and") + t(m === 1 ? "age.mo1" : "age.moN", { n: m }) : years });
+  }
+
   applyI18n();
   // safeguard: the page was served by an old server (placeholders not replaced)
   if (document.documentElement.getAttribute("lang").includes("{{")) {
@@ -190,5 +217,5 @@ const FS = (() => {
   const network = !!document.querySelector('meta[name="fs-network"]');
   const logout = async () => { await api("POST", "/api/logout").catch(() => {}); location.href = "/login"; };
 
-  return { network, logout, api, getTheme, setTheme, getDesign, setDesign, getEffects, setEffects, lookPicker, DESIGNS, THEMES, store, save, toast, h, fmtNum, SITE, READ_STATES, RATING_LEVELS, ratingLevel, ago, readonly, sync, stars };
+  return { network, logout, api, getTheme, setTheme, getDesign, setDesign, getEffects, setEffects, lookPicker, DESIGNS, THEMES, store, save, toast, h, fmtNum, SITE, READ_STATES, RATING_LEVELS, ratingLevel, ago, fmtDay, since, daysSince, readonly, sync, stars };
 })();

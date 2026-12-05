@@ -90,6 +90,7 @@ input[type=search]:focus, select:focus { outline: 2px solid var(--accent); outli
 .summary p { margin: 0 0 .3em; }
 .summary.open { -webkit-line-clamp: unset; }
 .tags { font-size: .8em; color: var(--muted); }
+.card .dates { font-size: .82em; color: var(--muted); }
 .progress { height: 4px; background: var(--chip); border-radius: 99px; overflow: hidden; }
 .progress > div { height: 100%; background: var(--accent); }
 .actions { display: flex; gap: .4rem; align-items: center; margin-top: .2rem; flex-wrap: wrap; }

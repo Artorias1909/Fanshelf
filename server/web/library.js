@@ -17,7 +17,7 @@
  * Read-only mode (home network): editing elements carry .needs-write and are hidden.
  */
 (() => {
-  const { api, h, fmtNum, SITE, READ_STATES, toast, store, save, ago } = FS;
+  const { api, h, fmtNum, SITE, READ_STATES, toast, store, save, ago, fmtDay, since } = FS;
   const $ = id => document.getElementById(id);
   const SEARCH_DELAY_MS = 150;
 
@@ -151,6 +151,8 @@
     title: (a, b) => a.title.localeCompare(b.title, LANG),
     author: (a, b) => (a.author || "").localeCompare(b.author || "", LANG),
     words: (a, b) => b.words - a.words,
+    storyUpdated: (a, b) => (b.updated || b.published || "").localeCompare(a.updated || a.published || ""),
+    published: (a, b) => (b.published || "").localeCompare(a.published || ""),
     series: (a, b) => seriesKey(a).localeCompare(seriesKey(b), LANG, { numeric: true }),
     rating: (a, b) => (b.my_rating || 0) - (a.my_rating || 0) || (b.last_opened || 0) - (a.last_opened || 0),
   };
@@ -284,6 +286,19 @@
       ...s.shelves.map(id => shelves.find(x => x.id === id)).filter(Boolean).map(x => h("span", { class: "badge shelf" }, "🏷 " + x.name)));
   }
 
+  /** Dates on the site: "Veröffentlicht 13.11.2013 · Letztes Update 21.09.2026 (vor 75 Tagen)";
+   *  finished stories: "… · beendet am 20.05.2022 (vor 3 Jahren und 6 Monaten)". */
+  function dates(s) {
+    if (!s.published && !s.updated) return null;
+    const upd = s.updated && s.updated !== s.published ? s.updated : null;
+    return h("div", { class: "dates" },
+      s.published && h("span", { title: since(s.published) }, t("card.published", { date: fmtDay(s.published) })),
+      s.published && " · ",
+      s.status === "complete"
+        ? (upd ? t("card.finished", { date: fmtDay(upd), ago: since(upd) }) : t("card.finishedSameDay", { ago: since(s.published) }))
+        : (upd ? t("card.updated", { date: fmtDay(upd), ago: since(upd) }) : t("card.noUpdate", { ago: since(s.published) })));
+  }
+
   function buildCard(s) {
     const pct = s.chapter_count ? Math.round(((s.progress_chapter + s.progress_pos) / s.chapter_count) * 100) : 0;
     const summary = h("div", { class: "summary", title: t("card.expand") });
@@ -302,6 +317,7 @@
         parsedAuthors.length ? "" : (s.author || ""),
         s.fandoms.length ? ` · ${s.fandoms.join(", ")}` : ""),
       badges(s),
+      dates(s),
       summary,
       s.my_note ? h("div", { class: "my-note", title: t("note.title") }, "✎ " + s.my_note) : null,
       tagList.length ? h("div", { class: "tags" }, tagList.slice(0, 12).join(" · ") + (tagList.length > 12 ? " …" : "")) : null,
