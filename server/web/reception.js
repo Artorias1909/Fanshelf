@@ -49,6 +49,7 @@ const Reception = (() => {
   }
 
   // ---------------------------------------------------------------- reader box
+  const MIN_EXT = "4.8.0";
   const SHARE = { many: "●●●", some: "●●○", few: "●○○" };
   const busy = new Set();          // stories whose comments are loading through the extension right now
 
@@ -108,7 +109,10 @@ const Reception = (() => {
   async function start(story, refresh, action = "request") {
     try {
       await api("POST", `/api/stories/${story.id}/reception`, { action });
-      if (action === "request" && await Ext.whenReady(1500)) {
+      // the extension loads the comments right away – from version 4.8 on (older ones ignore the message)
+      const version = action === "request" && await Ext.whenReady(1500) ? await Ext.version() : null;
+      if (version && !Ext.atLeast(version, MIN_EXT)) toast(t("rc.extOld", { v: version, min: MIN_EXT }));
+      if (version && Ext.atLeast(version, MIN_EXT)) {
         busy.add(story.id);
         refresh();
         Ext.call({ type: "comments", id: story.id, site: story.site, sid: story.sid }, 60 * 60 * 1000)
