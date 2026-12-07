@@ -1,7 +1,25 @@
 # Changelog
 
 Server (`workspace_python/Fanshelf`) and extension (`workspace_firefox_addons/Fanshelf`) have their own version
-numbers; where possible they are kept in step (server 4.9.4, extension 4.7.1).
+numbers; where possible they are kept in step (server 4.10.0, extension 4.8.0).
+
+## 4.10.0 (server) / 4.8.0 (extension) – How readers receive a story
+
+- **Kudos, hits & co.:** the extension now reads the public numbers with every download and crawler check – AO3:
+  kudos, hits, comments, bookmarks; FF.net: reviews, favs, follows – and the server keeps their history. Stories
+  saved earlier get them on the next crawler runs; complete stories are refreshed monthly (adjustable).
+- **👍 badge on every card:** approval compared with the stories of the same site in your library (“Top 12 %”).
+  On AO3 that is kudos per 100 hits, compared only with stories of a similar length (AO3 counts a hit per opened
+  chapter); on FF.net the share of favourites among favs + follows. New sort order *Reception (approval)*.
+- **Reader: How readers receive it** – approval, engagement (comments per chapter), worth rereading (bookmarks per
+  kudos) and reach, each with a bar, plus the trend.
+- **What readers say:** **Load and evaluate comments** loads all AO3 comments or FF.net reviews (through the
+  extension – also requested from the phone, then the next crawler run on a PC does it) and has a **local
+  language model (Ollama)** sum them up: what is praised and criticised (many/some/few), talking points, for
+  whom, mood – spoiler-free, in the interface language. The author's replies and “update soon!” comments are
+  left out. Nothing leaves your network: the comments only go to the Ollama server set in **Settings → Reception
+  & evaluation** (e.g. the one AnythingLLM uses), with a connection test and model choice. Evaluated again by
+  itself when many new comments come in (can be switched off).
 
 ## 4.9.4 (server) – Pairings
 

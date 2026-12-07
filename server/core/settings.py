@@ -20,6 +20,13 @@ DEFAULTS = {
     "lan_sync": True,              # accept reading progress on the home network: browser reader + KOReader sync
     "reader_remote_images": "click",  # images from other servers in the reader: "click" (on click only) | "allow"
     "update_check": True,          # once a day ask GitHub whether there is a newer release (see core/updates.py)
+    # reception: how a story is received by readers (see core/db_reception.py, core/reception_llm.py)
+    "reception_stats_days": 30,    # re-read kudos/hits/… of stories the crawler doesn't check otherwise (0 = never)
+    "reception_max_pages": 40,     # comment pages loaded per story (AO3: 20 threads each, FF.net: 15 reviews)
+    "reception_refresh": True,     # evaluate again by itself once many new comments have come in
+    "llm_url": "",                 # Ollama address, e.g. http://192.168.2.42:11434 ("" = no evaluation)
+    "llm_model": "",               # Ollama model, e.g. qwen2.5:7b
+    "llm_max_comments": 400,       # at most this many comments go into one evaluation (CPU time!)
 }
 
 
@@ -30,6 +37,16 @@ def _bool(v):
 def _int(lo, hi):
     """Integer (not bool) within [lo, hi]."""
     return lambda v: isinstance(v, int) and not isinstance(v, bool) and lo <= v <= hi
+
+
+def _url(v):
+    """Empty or an http(s) address without spaces (the Ollama server)."""
+    return isinstance(v, str) and len(v) <= 200 and (v == "" or (v.startswith(("http://", "https://")) and " " not in v))
+
+
+def _text(maxlen):
+    """Short text without line breaks."""
+    return lambda v: isinstance(v, str) and len(v) <= maxlen and "\n" not in v
 
 
 def _choice(*options):
@@ -52,6 +69,12 @@ RULES = {
     "lan_sync": _bool,
     "reader_remote_images": _choice("click", "allow"),
     "update_check": _bool,
+    "reception_stats_days": _int(0, 365),
+    "reception_max_pages": _int(1, 200),
+    "reception_refresh": _bool,
+    "llm_url": _url,
+    "llm_model": _text(120),
+    "llm_max_comments": _int(50, 3000),
 }
 assert RULES.keys() == DEFAULTS.keys(), "every setting needs a default and a rule"
 

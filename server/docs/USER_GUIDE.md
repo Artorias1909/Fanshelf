@@ -1,6 +1,6 @@
 # Fanshelf – User Guide
 
-This guide walks you through Fanshelf from installation to everyday use. It describes version **4.9**.
+This guide walks you through Fanshelf from installation to everyday use. It describes version **4.10**.
 Button and menu names are written in **bold** exactly as they appear when the interface language is
 English (you can switch to German at any time, see [Language](#18-language)).
 
@@ -18,7 +18,7 @@ English (you can switch to German at any time, see [Language](#18-language)).
 10. [The library](#10-the-library)
 11. [Reading](#11-reading)
 12. [Author profiles](#12-author-profiles)
-13. [Statistics](#13-statistics)
+13. [Statistics](#13-statistics) – incl. [how readers receive a story](#131-how-readers-receive-a-story)
 14. [Importing your AO3 and FF.net lists](#14-importing-your-ao3-and-ffnet-lists)
 15. [Discover: suggestions, searches and exclusions](#15-discover-suggestions-for-you)
 16. [Reading on an e-reader or phone](#16-reading-on-an-e-reader-or-phone)
@@ -559,6 +559,37 @@ Click the chart icon in the library (or open `/stats`). You find:
 - **Storage & crawler** – database size, backups, data folder, largest stories, last crawler run.
 
 Hover over a bar to see details.
+
+### 13.1 How readers receive a story
+
+Every card shows a **👍** badge, e.g. **👍 Top 12 %**: how well the story does compared with the other stories
+of the same site *in your library*. The numbers come from AO3 (kudos, hits, comments, bookmarks) and FF.net
+(reviews, favs, follows); the extension reads them with every download and crawler check, and once a month
+for complete stories (**Settings → Reception & evaluation**). Sort by them with **Reception (approval)**.
+
+- **Approval** – AO3: kudos per 100 hits. AO3 counts a hit for every chapter opened, so long stories have fewer
+  kudos per hit by nature; they are only compared with stories of a similar length. FF.net shows no views:
+  there it is the share of favourites among favs + follows.
+- **Engagement** – comments or reviews per chapter. **Worth rereading** – bookmarks per 100 kudos (AO3).
+  **Reach** – kudos, or favs + follows.
+
+In the reader, **How readers receive it** (under the details) shows all of it and **What readers say**: click
+**Load and evaluate comments**. The extension loads all comments (AO3) or reviews (FF.net) – right away if it
+runs on this computer, otherwise on the next crawler run of a PC or Mac with the extension (so it works from the
+phone too). Then a **local language model** sums up what readers praise and criticise (●●● many, ●●○ some,
+●○○ few), what they talk about and for whom the story is. The author's replies and comments like “update
+soon!” are left out.
+
+**Setting up the language model:** the evaluation uses an [Ollama](https://ollama.com) server – for example the
+one AnythingLLM uses on your home server. In **Settings → Reception & evaluation** enter its address
+(e.g. `http://192.168.2.42:11434`), click **Test connection** and pick a model. The comments go only to that
+server. Ollama must accept connections from Fanshelf: if both run on the same machine and Fanshelf runs in
+Docker, start Ollama with `OLLAMA_HOST=0.0.0.0` and use the server's address (not `localhost`).
+Without a graphics card an evaluation takes a few minutes to half an hour; 3–4B models (e.g. `qwen2.5:3b`) are
+faster, 7–8B models (`qwen2.5:7b`, `llama3.1:8b`) more thorough. **Comments per evaluation** limits the work.
+
+Keep in mind: unhappy readers usually stop reading instead of commenting, so criticism is under-represented;
+and the model is told to stay spoiler-free, which can't be guaranteed.
 
 ## 14. Importing your AO3 and FF.net lists
 

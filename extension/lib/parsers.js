@@ -73,6 +73,12 @@
     return num(c.split("/")[0]) || 1;
   }
 
+  /** Public numbers of an AO3 work page (reception) → {kudos, hits, comments, bookmarks}; missing ones are 0. */
+  function ao3Stats(doc) {
+    const v = cls => num(txt(doc.querySelector(`dl.stats dd.${cls}`)));
+    return { kudos: v("kudos"), hits: v("hits"), comments: v("comments"), bookmarks: v("bookmarks") };
+  }
+
   /** AO3 shows some works to logged-in users only – instead of the text a login form appears. */
   function ao3NeedsLogin(doc) {
     return !doc.querySelector("#workskin") && !!doc.querySelector("#signin, form#new_user_session_small, .restricted, #loginform");
@@ -144,6 +150,7 @@
       tags: { warnings: tags("warning"), categories: tags("category"), relationships: tags("relationship"),
               characters: tags("character"), freeform: tags("freeform"), series },
       series: parseAo3Series(doc),
+      stats: ao3Stats(doc),
       chapters,
     };
   }
@@ -220,9 +227,16 @@
       published: isoDate(hasUpdated ? times[1] : times[0]),
       updated: isoDate(times[0]),
       tags: { genres, characters },
+      stats: ffnStats(meta),
       _titles: titles || [txt(top.querySelector("b.xcontrast_txt"))],
       _count: chapCount,
     };
+  }
+
+  /** Public numbers from FF.net's meta line (reception) → {reviews, favs, follows}. */
+  function ffnStats(meta) {
+    const n = key => num((meta.match(new RegExp(`${key}:\\s*([\\d,]+)`)) || [])[1]);
+    return { reviews: n("Reviews"), favs: n("Favs"), follows: n("Follows") };
   }
 
   /** Chapter text (#storytext) of an FF.net page as a cleaned HTML fragment. */
@@ -652,6 +666,143 @@
     return { title: m.title, author: m.author, fandoms: m.fandoms, chapters: m._count };
   }
 
+  // ============================== comments / reviews (reception) ==============================
+  /** Plain text of a comment body: paragraphs and line breaks kept, everything else flattened. */
+  function plainText(el) {
+    if (!el) return "";
+    const clone = el.cloneNode(true);
+    clone.querySelectorAll("br").forEach(b => b.replaceWith("\n"));
+    const blocks = [...clone.querySelectorAll("p, div, li, blockquote")].filter(b => !b.querySelector("p, div, li, blockquote"));
+    const parts = blocks.length ? blocks.map(b => b.textContent) : [clone.textContent];
+    return parts.map(x => x.replace(/[ \t\r\f\v]+/g, " ").replace(/ *\n */g, "\n").trim()).filter(Boolean).join("\n").slice(0, 4000);
+  }
+
+  /**
+   * AO3 comments in a page or fragment → {comments: [{cid, parent, chapter, author, user, posted, text}], next, last}.
+   * Replies sit in an <ol class="thread"> inside an <li> right after the comment they answer. Deleted and hidden
+   * comments have no text and are skipped. next = there is a further page; last = number of the last page.
+   */
+  function parseAo3Comments(root) {
+    const comments = [];
+    root.querySelectorAll("li.comment[id^='comment_']").forEach(li => {
+      const body = li.querySelector(":scope > blockquote.userstuff");
+      const text = plainText(body);
+      if (!text) return;
+      const head = li.querySelector(":scope > h4.byline, :scope > h4.heading");
+      const a = head && head.querySelector("a[href*='/users/']");
+      const user = a ? ((a.getAttribute("href").match(/\/users\/([^/?#]+)/) || [])[1] || "") : "";
+      const parentLabel = txt(head && head.querySelector(".parent"));
+      const chapter = num((parentLabel.match(/Chapter\s+(\d+)/i) || [])[1]) || null;
+      const author = a ? txt(a) : txt(head && head.querySelector("span:not(.role):not(.parent):not(.posted):not(.status)"));
+      let parent = null;
+      const wrap = li.parentElement && li.parentElement.parentElement;
+      if (wrap && wrap.tagName === "LI" && !wrap.id) {
+        const prev = wrap.previousElementSibling;
+        if (prev && /^comment_\d+$/.test(prev.id || "")) parent = prev.id.slice(8);
+      }
+      comments.push({ cid: li.id.slice(8), parent, chapter, author, user: decodeURIComponent(user),
+                      posted: txt(head && head.querySelector(".posted")), text });
+    });
+    const pag = root.querySelector("ol.pagination");
+    const pages = pag ? [...pag.querySelectorAll("a")].map(x => num(txt(x))).filter(Boolean) : [];
+    return { comments, next: !!(pag && pag.querySelector("li.next a, a[rel='next']")), last: pages.length ? Math.max(...pages) : 1 };
+  }
+
+  /** AO3's comment loader answers with JavaScript that inserts escaped HTML – get the HTML back out. */
+  function ao3CommentsFromJs(js) {
+    const parts = [];
+    const re = /\$j\("#comments_placeholder"\)\.(?:html|append)\("((?:[^"\\]|\\.)*)"\)/g;
+    let m;
+    while ((m = re.exec(js || ""))) parts.push(m[1].replace(/\\(.)/g, (_, c) => (c === "n" ? "\n" : c)));
+    return parts.join("");
+  }
+
+  /**
+   * All comments of an AO3 work (all chapters), page by page.
+   * opts.xhrFetch(url): request as AO3's own script does (returns the light JavaScript variant, no story text);
+   *   without it or if that fails: the work page with comments (heavier: contains the whole text).
+   * opts.maxPages, opts.delayMs, opts.progress({page, last}), opts.fetchImpl, opts.retries.
+   * → {comments, pages, complete}  complete = false if maxPages stopped it early.
+   */
+  async function fetchAo3Comments(sid, opts = {}) {
+    const { origin = AO3_ORIGIN, maxPages = 40, delayMs = 2500, progress = () => {}, xhrFetch = null } = opts;
+    const all = [], seen = new Set();
+    let page = 1, last = 1, useXhr = !!xhrFetch, complete = true;
+    for (; ; page++) {
+      if (page > maxPages) { complete = false; break; }
+      progress({ page, last });
+      let res = null;
+      if (useXhr) {
+        try {
+          const r = await xhrFetch(`${origin}/comments/show_comments?work_id=${sid}&page=${page}`);
+          if (r.status === 429) throw new FetchError("rate_limit", "HTTP 429");
+          if (r.ok) {
+            const html = ao3CommentsFromJs(await r.text());
+            if (html) res = parseAo3Comments(new DOMParser().parseFromString(`<div>${html}</div>`, "text/html"));
+          }
+        } catch (e) { if (e && e.kind === "rate_limit") throw e; }
+        if (!res) useXhr = false;            // fall back to the page variant from here on
+      }
+      if (!res) {
+        const doc = await fetchDoc(`${origin}/works/${sid}?show_comments=true&view_full_work=true&view_adult=true&page=${page}`, opts);
+        if (ao3NeedsLogin(doc)) throw new FetchError("login", "login_required");
+        res = parseAo3Comments(doc.querySelector("#comments_placeholder") || doc);
+      }
+      let fresh = 0;
+      for (const c of res.comments) if (!seen.has(c.cid)) { seen.add(c.cid); all.push(c); fresh++; }
+      last = Math.max(last, res.last);
+      if (!res.next || !fresh) break;
+      await sleep(delayMs + Math.random() * 1500);
+    }
+    return { comments: all, pages: Math.min(page, maxPages), complete };
+  }
+
+  /** FF.net reviews page → {comments: [{author, user, chapter, posted, text}], next}. */
+  function parseFfnReviews(doc) {
+    const comments = [];
+    const cells = doc.querySelectorAll("#gui_table1i td, table.table-striped td");
+    const done = new Set();
+    cells.forEach(td => {
+      if (done.has(td)) return;
+      done.add(td);
+      const small = td.querySelector("small");
+      const textEl = td.querySelector("div");
+      const text = plainText(textEl);
+      if (!small || !text) return;
+      const a = td.querySelector("a[href^='/u/']");
+      let author = a ? txt(a) : "";
+      if (!author) {                         // guests: plain text before <small>
+        const before = [];
+        for (const n of td.childNodes) { if (n === small) break; if (n.nodeType === 3) before.push(n.textContent); }
+        author = before.join(" ").replace(/\s+/g, " ").trim();
+      }
+      const time = small.querySelector("[data-xutime]");
+      comments.push({ author, user: a ? ((a.getAttribute("href").match(/^\/u\/(\d+)/) || [])[1] || "") : "",
+                      chapter: num((txt(small).match(/chapter\s+(\d+)/i) || [])[1]) || null,
+                      posted: time ? isoDate(num(time.getAttribute("data-xutime"))) : "", text });
+    });
+    const next = [...doc.querySelectorAll("a")].some(x => /^\s*Next\s*»?\s*$/i.test(txt(x)) && /\/r\/\d+\//.test(x.getAttribute("href") || ""));
+    return { comments, next };
+  }
+
+  /** All reviews of an FF.net story (all chapters), page by page. opts like fetchAo3Comments. */
+  async function fetchFfnReviews(sid, opts = {}) {
+    const { origin = FFN_ORIGIN, maxPages = 40, delayMs = 2500, progress = () => {} } = opts;
+    const all = [];
+    let page = 1, complete = true;
+    for (; ; page++) {
+      if (page > maxPages) { complete = false; break; }
+      progress({ page });
+      const doc = await fetchDoc(`${origin}/r/${sid}/0/${page}/`, opts);
+      if (ffnNotFound(doc)) throw new FetchError("not_found", "not_found");
+      const res = parseFfnReviews(doc);
+      all.push(...res.comments);
+      if (!res.next || !res.comments.length) break;
+      await sleep(delayMs + Math.random() * 1500);
+    }
+    return { comments: all, pages: Math.min(page, maxPages), complete };
+  }
+
   global.FanshelfParsers = {
     pageMeta, parseAo3Series, parseSeriesPage, fetchSeries,
     parseAo3Blurbs, detectList, collectAo3List, ffnAuthorStories, ffnCharacters,
@@ -660,5 +811,6 @@
     AO3_ORIGIN, FFN_ORIGIN, SITE_NAMES, FetchError, sleep, fetchDoc, detect, isCloudflare,
     ao3ChapterCountOnPage, ao3NeedsLogin, parseAo3, downloadAo3,
     ffnChapterTitles, ffnChapterCountOnPage, ffnNotFound, parseFfnMeta, ffnChapterHtml, downloadFfn,
+    ao3Stats, ffnStats, parseAo3Comments, ao3CommentsFromJs, fetchAo3Comments, parseFfnReviews, fetchFfnReviews,
   };
 })(typeof window !== "undefined" ? window : globalThis);

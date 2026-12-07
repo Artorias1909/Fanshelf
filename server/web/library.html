@@ -64,6 +64,7 @@
       <option value="words" data-i18n="sort.words"></option>
       <option value="series" data-i18n="sort.series"></option>
       <option value="rating" data-i18n="sort.rating"></option>
+      <option value="reception" data-i18n="sort.reception"></option>
     </select>
     <span id="count" class="muted"></span>
   </div>
@@ -153,6 +154,28 @@
     <label class="chk"><input type="checkbox" name="update_check"> <span data-i18n="set.updateCheck"></span></label>
     <div id="update-info" class="set-info"></div>
 
+    <h3 data-i18n="set.reception"></h3>
+    <label class="field"><span data-i18n="set.statsDays"></span>
+      <select name="reception_stats_days">
+        <option value="0" data-i18n="sdays.0"></option><option value="7" data-i18n="sdays.7"></option>
+        <option value="30" data-i18n="sdays.30"></option><option value="90" data-i18n="sdays.90"></option>
+      </select></label>
+    <label class="field"><span data-i18n="set.llmUrl"></span>
+      <input type="text" name="llm_url" placeholder="http://192.168.2.42:11434" autocomplete="off" spellcheck="false"></label>
+    <label class="field"><span data-i18n="set.llmModel"></span>
+      <input type="text" name="llm_model" list="llm-models" placeholder="qwen2.5:7b" autocomplete="off" spellcheck="false"></label>
+    <datalist id="llm-models"></datalist>
+    <div class="set-info"><span id="llm-info" class="muted small"></span>
+      <button type="button" class="btn small" id="llm-test" data-i18n="set.llmTest"></button></div>
+    <label class="field"><span data-i18n="set.llmMax"></span>
+      <select name="llm_max_comments"><option value="100">100</option><option value="200">200</option><option value="400">400</option>
+        <option value="800">800</option><option value="1500">1500</option></select></label>
+    <label class="field"><span data-i18n="set.maxPages"></span>
+      <select name="reception_max_pages"><option value="10">10</option><option value="20">20</option><option value="40">40</option>
+        <option value="80">80</option><option value="200">200</option></select></label>
+    <label class="chk"><input type="checkbox" name="reception_refresh"> <span data-i18n="set.refresh"></span></label>
+    <p class="muted small" data-i18n="set.llmHint"></p>
+
     <h3 data-i18n="set.more"></h3>
     <p class="set-links"><a class="btn small" href="/import" data-i18n="set.import"></a> <a class="btn small" href="/discover" data-i18n="dc.open"></a></p>
     <div class="dialog-actions">
@@ -193,6 +216,7 @@
 <script src="/static/preview-card.js"></script>
 <script src="/static/panel-author.js"></script>
 <script src="/static/queue-popover.js"></script>
+<script src="/static/reception.js"></script>
 <script src="/static/library.js"></script>
 <script src="/static/previews.js"></script>
 <script src="/static/online-search.js"></script>

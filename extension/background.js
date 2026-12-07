@@ -296,6 +296,8 @@ const queue = FanshelfQueue.create({
 const crawler = FanshelfCrawler.create({
   api, fetchImpl: proxyFetch, queue, getSettings: ping, storage: browser.storage.local, notify, version: VERSION,
   recover: cloudflare.recover,
+  // AO3's own comment loader (light pages without the story text); needs the header AO3's script sends
+  xhrFetch: url => fetch(url, { credentials: "include", headers: { "X-Requested-With": "XMLHttpRequest", Accept: "text/javascript" } }),
   searches: { load: requests => discover({ requests }, null, { interactive: false }), notify: notifySearch },
   // several devices at one server: only one checks at a time (older servers don't know it → go ahead)
   lease: () => api("POST", "/api/crawl/lease", { device: state.deviceId }).then(r => r.ok !== false, () => true),
@@ -544,6 +546,21 @@ const MESSAGES = {
   ffnFilters,
   ao3Autocomplete,
   preview,
+  /** Reader → "load comments": all comments/reviews of a saved story (msg {id, site, sid}) to the server. */
+  async comments(msg) {
+    const id = parseInt(msg && msg.id, 10), sid = String((msg && msg.sid) || "");
+    if (!id || !["ao3", "ffnet"].includes(msg.site) || !/^\d+$/.test(sid)) throw new Error("bad_story");
+    const settings = await ping();
+    work.comments++;
+    try {
+      return await crawler.loadComments({ id, site: msg.site, sid },
+        { maxPages: (settings && settings.reception_max_pages) || 40, interactive: true });
+    } catch (e) {
+      throw new Error((e && e.kind) || String((e && e.message) || e));
+    } finally {
+      work.comments--;
+    }
+  },
   /** Everything for the popup in one call. */
   async popup() {
     const settings = await ping();
@@ -594,10 +611,10 @@ configReady.then(async () => {
  * Chrome stops an idle service worker after ~30 s. While downloads, a crawler run or a Discover search are
  * going on, a cheap extension call every 20 s keeps it alive (Firefox's background page doesn't need this).
  */
-const work = { discover: 0, preview: 0 };
+const work = { discover: 0, preview: 0, comments: 0 };
 if (FanshelfEnv.isServiceWorker) {
   setInterval(() => {
-    if (queue.busy() || crawler.status().running || work.discover > 0 || work.preview > 0) browser.runtime.getPlatformInfo().catch(() => {});
+    if (queue.busy() || crawler.status().running || work.discover > 0 || work.preview > 0 || work.comments > 0) browser.runtime.getPlatformInfo().catch(() => {});
   }, 20000);
 }
 

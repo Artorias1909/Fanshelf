@@ -21,7 +21,7 @@ from pathlib import Path
 APP_DIR = Path(__file__).resolve().parent
 sys.path.insert(0, str(APP_DIR))
 
-from core import VERSION, auth, backup, http_api, security, updates  # noqa: E402
+from core import VERSION, auth, backup, http_api, reception_llm, security, updates  # noqa: E402
 from core.db import Library  # noqa: E402
 from core.http_api import Handler  # noqa: E402
 from core.lan_server import LanManager  # noqa: E402
@@ -66,6 +66,7 @@ def main():
     Handler.lib.start_fts_backfill()               # full-text index for existing chapters (once, in the background)
     backup.start_scheduler(Handler.lib)            # daily backup
     updates.start_scheduler(Handler.lib, VERSION)  # daily look for a newer release (setting update_check)
+    reception_llm.start_worker(Handler.lib)        # evaluates readers' comments with Ollama (setting llm_url)
     http_api.LAN = LanManager(cfg["read_token"], args.data_dir)
     http_api.LAN.apply(Handler.lib.get_settings())          # home network access, if switched on
     Handler.token = cfg["token"]

@@ -147,6 +147,9 @@
     return `${s.title} ${s.author} ${s.fandoms.join(" ")} ${tags} ${s.sid} ${s.series.map(x => x.name).join(" ")} ${s.my_note || ""}`.toLowerCase();
   }
 
+  /** Sort value from the reception numbers (-1 = none). */
+  const recKey = (s, k = "approval") => (s.reception && s.reception.pct && s.reception.pct[k] != null ? s.reception.pct[k] : -1);
+
   const SORTERS = {
     added: (a, b) => b.added_at - a.added_at,
     opened: (a, b) => (b.last_opened || 0) - (a.last_opened || 0),
@@ -158,6 +161,8 @@
     published: (a, b) => (b.published || "").localeCompare(a.published || ""),
     series: (a, b) => seriesKey(a).localeCompare(seriesKey(b), LANG, { numeric: true }),
     rating: (a, b) => (b.my_rating || 0) - (a.my_rating || 0) || (b.last_opened || 0) - (a.last_opened || 0),
+    // approval compared within the library (percentile), then reach; stories without numbers last
+    reception: (a, b) => recKey(b) - recKey(a) || recKey(b, "popularity") - recKey(a, "popularity"),
   };
 
   /** Apply the current filters and sort. Stores the filters for the next visit. */
@@ -302,6 +307,7 @@
         "⟳ " + t("card.online", { n: nOnline })),
       s.removed_at ? h("span", { class: "badge removed", title: t("card.removedTitle", { ago: ago(s.removed_at) }) }, t("card.removed"))
         : (s.check_error && h("span", { class: "badge warn", title: t("card.checkError", { e: s.check_error }) }, "⚠")),
+      Reception.badge(s),
       ...s.shelves.map(id => shelves.find(x => x.id === id)).filter(Boolean).map(x => h("span", { class: "badge shelf" }, "🏷 " + x.name)));
   }
 
@@ -600,6 +606,18 @@
         ] : []));
     } catch (e) { box.replaceChildren(h("p", { class: "err" }, t("err.generic", { e: e.message }))); }
   }
+  /** "Test connection": ask the Ollama server for its models (also fills the model suggestions). */
+  $("llm-test").addEventListener("click", async () => {
+    const info = $("llm-info"), url = form.elements.llm_url.value.trim();
+    info.textContent = "…";
+    try {
+      const r = await api("GET", "/api/llm/models" + (url ? `?url=${encodeURIComponent(url)}` : ""));
+      $("llm-models").replaceChildren(...r.models.map(m => h("option", { value: m.name })));
+      info.textContent = !r.ok ? t("set.llmFail", { e: r.error }) : r.models.length ? t("set.llmOk", { n: r.models.length }) : t("set.llmNone");
+      if (r.ok && r.models.length && !form.elements.llm_model.value) form.elements.llm_model.value = r.models[0].name;
+    } catch (e) { info.textContent = t("set.llmFail", { e: e.message }); }
+  });
+
   form.addEventListener("submit", async e => {
     if (e.submitter && e.submitter.value !== "save") return;
     e.preventDefault();
@@ -607,7 +625,8 @@
     for (const el of form.elements) {
       if (!el.name) continue;
       // numbers as numbers, selects with text values (language, images) as text
-      data[el.name] = el.type === "checkbox" ? el.checked : (/^\d+$/.test(el.value) ? parseInt(el.value, 10) : el.value);
+      data[el.name] = el.type === "checkbox" ? el.checked
+        : (/^\d+$/.test(el.value) && el.type !== "text" ? parseInt(el.value, 10) : el.value.trim());
     }
     try {
       await api("PATCH", "/api/settings", data);

@@ -21,7 +21,7 @@ _KOSYNC_PATH = re.compile(r"(?:/kosync)?/(?:healthcheck|users/|syncs/)")
 #: routes the home network server serves – read-only, nothing with tokens or changing settings.
 LAN_SAFE = {"page_library", "page_reader", "page_stats", "static", "health", "settings_get", "stories_list",
             "story_get", "chapter_get", "story_epub", "series_list", "search", "shelves_list", "bookmarks_of_story",
-            "bookmarks_all", "opds_feed", "crawl_status", "stats"}
+            "bookmarks_all", "opds_feed", "crawl_status", "stats", "story_reception"}
 
 
 class LanHandler(Handler):

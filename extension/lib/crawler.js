@@ -13,10 +13,13 @@
  *      (lib/cfrecover.js, without asking the user); if it works, the story is checked again right away.
  *      Otherwise – and on rate limits – the site is paused for 30 minutes; the story then does NOT
  *      count as checked and comes up again in the next run.
- *   5. Saved Discover searches with "report new hits": one due search per run (GET /api/searches/due) is
+ *   5. Reception: one story whose comments were asked for in the reader (GET /api/reception/queue) – all its
+ *      comments/reviews are loaded page by page and handed to the server (POST /api/stories/<id>/comments),
+ *      which then evaluates them with the local LLM. The public numbers (kudos, hits …) come with step 2.
+ *   6. Saved Discover searches with "report new hits": one due search per run (GET /api/searches/due) is
  *      loaded like on the Discover page and handed to the server (POST /api/discover/filter, context
  *      "check"); new hits → a notification. Skipped while its site is paused.
- *   6. Report to the server (POST /api/crawl/report) and a notification if needed.
+ *   7. Report to the server (POST /api/crawl/report) and a notification if needed.
  *
  * The crawler has no browser dependencies of its own except `storage`; everything else is passed in.
  */
@@ -39,8 +42,10 @@
    * @param {Function} [deps.recover]   Cloudflare recovery (FanshelfCloudflare.recover)
    * @param {{load: (requests:object[]) => Promise<{items, errors}>, notify: (search, n:number) => void}} [deps.searches]
    *        saved searches: load their lists (background.js discover) and report new hits
+   * @param {(url:string) => Promise<Response>} [deps.xhrFetch]  AO3 request like AO3's own script (light comment pages)
    */
-  function create({ api, fetchImpl, queue, getSettings, storage, notify, version, recover = null, searches = null, lease = null }) {
+  function create({ api, fetchImpl, queue, getSettings, storage, notify, version, recover = null, searches = null, lease = null,
+                    xhrFetch = null }) {
     const st = { running: false, progress: null, pausedUntil: { ao3: 0, ffnet: 0 }, lastReport: null };
     const jitter = () => GAP_MS[0] + Math.random() * (GAP_MS[1] - GAP_MS[0]);
 
@@ -70,20 +75,23 @@
      * @throws {P.FetchError}  kind = rate_limit | cloudflare | login | unreadable | not_found | …
      */
     async function checkItem(item, settings, ctx = { seriesFetched: {}, maxAge: DEFAULT_SERIES_AGE, fetchedThisRun: new Set() }) {
-      let remote, series = null, seriesInfo;
+      let remote, series = null, seriesInfo, stats;
       if (item.site === "ao3") {
         const doc = await P.fetchDoc(`${P.AO3_ORIGIN}/works/${item.sid}?view_adult=true`, { retries: 0, fetchImpl });
         if (P.ao3NeedsLogin(doc)) throw new P.FetchError("login", "login_required");
         if (!doc.querySelector("#workskin")) throw new P.FetchError("unreadable", "unreadable");
         remote = P.ao3ChapterCountOnPage(doc);
+        stats = P.ao3Stats(doc);
         series = P.parseAo3Series(doc);
         seriesInfo = await staleSeries(series, ctx);
       } else {
         const doc = await P.fetchDoc(`${P.FFN_ORIGIN}/s/${item.sid}/1/`, { retries: 0, fetchImpl });
-        remote = P.parseFfnMeta(doc, item.sid)._count;
+        const meta = P.parseFfnMeta(doc, item.sid);
+        remote = meta._count;
+        stats = meta.stats;
       }
 
-      const checked = { remote_chapters: remote };
+      const checked = { remote_chapters: remote, stats };
       if (series) Object.assign(checked, { series, series_info: seriesInfo });
       await api("POST", `/api/stories/${item.id}/checked`, checked);
       if (remote <= item.chapter_count) return null;
@@ -123,7 +131,49 @@
       }
     }
 
-    /** Check one due saved search (see step 5 above). → number of searches checked (0/1). */
+    /**
+     * Load all comments/reviews of a story and hand them to the server (see step 5 above).
+     * item {id, site, sid}; opts {maxPages, progress, interactive}. Errors are reported to the server and thrown.
+     * → the server's answer {added, total, status}
+     */
+    async function loadComments(item, opts = {}) {
+      const o = { fetchImpl, retries: 2, maxPages: opts.maxPages || 40, progress: opts.progress || (() => {}), xhrFetch };
+      const load = () => (item.site === "ao3" ? P.fetchAo3Comments(item.sid, o) : P.fetchFfnReviews(item.sid, o));
+      try {
+        let res;
+        try {
+          res = await load();
+        } catch (e) {
+          const url = item.site === "ao3" ? `${P.AO3_ORIGIN}/works/${item.sid}` : `${P.FFN_ORIGIN}/r/${item.sid}/0/1/`;
+          if (!recover || !e || e.kind !== "cloudflare" || !(await recover(item.site, url, { interactive: !!opts.interactive }))) throw e;
+          res = await load();
+        }
+        return await api("POST", `/api/stories/${item.id}/comments`, { site: item.site, comments: res.comments, complete: res.complete });
+      } catch (e) {
+        const kind = (e && e.kind) || String((e && e.message) || e);
+        if (kind === "rate_limit" || kind === "cloudflare") {
+          st.pausedUntil[item.site] = Date.now() + PAUSE_MS;
+          await storage.set({ pausedUntil: st.pausedUntil });
+        } else {
+          await api("POST", `/api/stories/${item.id}/comments`, { error: kind }).catch(() => {});
+        }
+        throw e;
+      }
+    }
+
+    /** Load the comments of one story asked for (step 5). → number of stories done (0/1). */
+    async function checkReception() {
+      const due = await api("GET", "/api/reception/queue?limit=1").catch(() => null);
+      let done = 0;
+      for (const item of (due && due.items) || []) {
+        if (Date.now() < (st.pausedUntil[item.site] || 0)) continue;
+        st.progress = { done: 0, total: 1, current: item.title };
+        await loadComments(item, { maxPages: due.max_pages }).then(() => done++, e => console.warn("[fanshelf] comments", e));
+      }
+      return done;
+    }
+
+    /** Check one due saved search (see step 6 above). → number of searches checked (0/1). */
     async function checkSearches(settings) {
       if (!searches) return 0;
       const due = await api("GET", "/api/searches/due?limit=1").catch(() => []);
@@ -176,6 +226,7 @@
           st.progress.done++;
           if (st.progress.done < due.items.length) await P.sleep(jitter());
         }
+        report.comments = await checkReception().catch(e => { console.warn("[fanshelf] reception failed", e); return 0; });
         report.searches = await checkSearches(settings).catch(e => { console.warn("[fanshelf] search check failed", e); return 0; });
       } catch (e) {
         console.warn("[fanshelf] crawl failed", e);
@@ -192,7 +243,7 @@
     /** State for the popup. */
     const status = () => ({ running: st.running, progress: st.progress, lastReport: st.lastReport, pausedUntil: st.pausedUntil });
 
-    return { run, checkItem, restore, status };
+    return { run, checkItem, loadComments, restore, status };
   }
 
   global.FanshelfCrawler = { create, BATCH, GAP_MS, PAUSE_MS };

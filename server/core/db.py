@@ -10,6 +10,7 @@
     db_user.py         shelves, bookmarks, applying imports
     db_search.py       full-text search (FTS5, otherwise LIKE)
     db_sync.py         reading progress from other devices (KOReader sync)
+    db_reception.py    reception: public numbers over time, readers' comments, their evaluation
     schema.py          tables, indexes, migrations
 
 Concurrency: the server handles requests in threads, all sharing *one* SQLite connection.
@@ -26,6 +27,7 @@ from .db_discover import DiscoverMixin
 from .db_crawl import CrawlMixin, SERIES_MAX_AGE  # noqa: F401  (SERIES_MAX_AGE kept for older imports)
 from .db_maintenance import MaintenanceMixin
 from .db_preview import PreviewMixin
+from .db_reception import ReceptionMixin
 from .db_remote import RemoteMixin
 from .db_search import SearchMixin
 from .db_series import SeriesMixin
@@ -61,7 +63,7 @@ def _story_row(row):
 
 
 class Library(MaintenanceMixin, SeriesMixin, CrawlMixin, StatsMixin, UserMixin, SearchMixin, SyncMixin, DiscoverMixin,
-              PreviewMixin, RemoteMixin):
+              PreviewMixin, RemoteMixin, ReceptionMixin):
     """Access to the Fanshelf database. One instance per process."""
 
     def __init__(self, path):
@@ -133,12 +135,14 @@ class Library(MaintenanceMixin, SeriesMixin, CrawlMixin, StatsMixin, UserMixin, 
             aliases = self._aliases()
             series = self._story_series()
             shelves = self._story_shelves()
+        reception = self.reception_metrics()
         out = []
         for row in rows:
             s = _story_row(row)
             s["aliases"] = aliases.get(s["id"], [])
             s["series"] = series.get(s["id"], [])
             s["shelves"] = shelves.get(s["id"], [])
+            s["reception"] = reception.get(s["id"])
             out.append(s)
         return out
 
@@ -290,6 +294,7 @@ class Library(MaintenanceMixin, SeriesMixin, CrawlMixin, StatsMixin, UserMixin, 
             published=p.get("published") or "", updated=p.get("updated") or "",
             tags=json.dumps(tags, ensure_ascii=False),
             fetched_at=now, last_checked=now, remote_chapters=len(clean), check_error=None,
+            stats_checked=now,     # numbers come with the payload (extension 4.8+); older ones: next stats round
         )
 
         with self.lock, self.conn:
@@ -324,6 +329,8 @@ class Library(MaintenanceMixin, SeriesMixin, CrawlMixin, StatsMixin, UserMixin, 
             self._wishlist_done(site, sid)                             # fetched from the "to fetch later" list
             if site == "ao3" and "series" in p:
                 self._store_series(story_id, p.get("series") or [], p.get("series_info") or [])
+            if p.get("stats"):                                         # kudos, hits … (reception)
+                self._record_stats(story_id, site, p["stats"], total or len(clean), now)
             # don't let the progress point past the (possibly shorter) end
             self.conn.execute("UPDATE stories SET progress_chapter = MIN(progress_chapter, ?) WHERE id=?",
                               (len(clean) - 1, story_id))

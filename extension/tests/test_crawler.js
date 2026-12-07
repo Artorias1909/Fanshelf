@@ -19,7 +19,7 @@ const ao3Work = (chapters, total, series = "") => `<html><body>
 <dl class="work meta group">${series}<dd class="rating tags"><a class="tag">General Audiences</a></dd>
 <dd class="fandom tags"><a class="tag">Harry Potter - J. K. Rowling</a></dd><dd class="language">English</dd>
 <dd class="stats"><dl class="stats"><dd class="published">2026-01-01</dd><dt class="status">Updated:</dt><dd class="status">2026-11-27</dd>
-<dd class="words">3,000</dd><dd class="chapters">${chapters}/${total}</dd></dl></dd></dl>
+<dd class="words">3,000</dd><dd class="chapters">${chapters}/${total}</dd><dd class="kudos">42</dd><dd class="hits">1,000</dd></dl></dd></dl>
 <div id="workskin"><div class="preface group"><h2 class="title heading">AO3 Story</h2>
 <h3 class="byline heading"><a rel="author" href="/users/a/pseuds/a">a</a></h3></div>
 <div id="chapters">${Array.from({ length: chapters }, (_, i) => `<div class="chapter" id="chapter-${i + 1}">
@@ -125,6 +125,8 @@ const api = async (method, p, body) => (await fetch(BASE + p, { method, headers:
   const by = sid => stories.find(s => s.sid === sid);
   assert.strictEqual(by("101").chapter_count, 3, "AO3 update downloaded");
   assert.strictEqual(by("102").chapter_count, 2); assert.strictEqual(by("102").remote_chapters, 2);
+  assert.strictEqual(by("102").reception.stats.kudos, 42, "public numbers stored while checking");
+  assert.strictEqual(by("102").reception.stats.hits, 1000);
   assert.strictEqual(by("103").check_error, "not_found", "deleted work marked");
   assert.strictEqual(by("201").chapter_count, 3, "FF.net update downloaded");
   assert(requests.includes("https://www.fanfiction.net/s/201/2/") && requests.includes("https://www.fanfiction.net/s/201/3/"));

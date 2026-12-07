@@ -218,6 +218,8 @@ The server decides **what** is checked; the extension carries it out.
 | complete | `crawl_complete_days` (7 days; 0 = never) |
 | deleted online | weekly |
 | AO3 without series info | once, immediately |
+| public numbers never read (saved before 4.10) | once, immediately |
+| public numbers older than `reception_stats_days` (30; 0 = off) | due, also for complete stories |
 
 `crawl_queue` returns the due stories, longest unchecked first. Series pages are reloaded at most every
 7 days (`SERIES_MAX_AGE`).
@@ -228,6 +230,33 @@ If the crawler reports “not found” (`error: "not_found"`, i.e. 404 or FF.net
 sets `removed_at` (once; the first date stays). Every successful check clears it again; other errors (login
 required, unreadable) change nothing. Stories deleted online are checked only weekly. In the library they
 carry a red badge and can be filtered.
+
+### Reception (`db_reception.py`, `reception_llm.py`)
+
+How a story is received by its readers – two sources, both loaded by the extension:
+
+- **Public numbers** (AO3: kudos, hits, comments, bookmarks; FF.net: reviews, favs, follows) come with every
+  download (`stats` in the story object) and every crawler check (`stats` in `POST …/checked`). `story_stats`
+  keeps a row per *change*; `stories.stats_checked` says when they were last read. `reception_metrics` derives
+  approval (AO3: kudos per 100 hits; FF.net: favs / (favs + follows)), engagement (comments/reviews per chapter),
+  worth keeping (bookmarks per kudos) and reach, each as a percentile **within the library** on the same site.
+  Approval is compared only with stories of a similar length (AO3: chapter groups 1 / 2–5 / 6–15 / 16–40 / 41+,
+  because AO3 counts a hit per opened chapter; FF.net: complete / in progress); with fewer than 5 stories in the
+  group the whole site is used, with fewer than 5 there no percentile at all. `list_stories` carries it as
+  `reception`.
+- **Comments/reviews** are loaded only on request: `POST /api/stories/<id>/reception` → `reception_analysis`
+  `requested`; the extension loads them (reader button with the extension on this device, otherwise the next
+  crawler run via `GET /api/reception/queue`) and sends them to `POST …/comments` → `queued` → the worker thread
+  (`reception_llm.start_worker`) → `running` → `done` | `error`. Known comments are kept (`INSERT OR IGNORE`,
+  AO3 by comment ID, FF.net by a hash of author, time and text); `by_author` marks the author's replies.
+  With `reception_refresh` an evaluated story is asked for again when its public comment count has grown by
+  ≥ 25 % and ≥ 20 and the last evaluation is older than 7 days.
+- **Evaluation** (`reception_llm.analyze`): leave out the author's replies and empty comments (“update soon!”,
+  fewer than 4 words), sample evenly down to `llm_max_comments`, batches of ~5000 characters → Ollama
+  `/api/chat` with `format: "json"` per batch (`{pros, cons, themes, mood}`), then merge (`{summary,
+  pros/cons: [{point, share: many|some|few}], themes, audience, mood}`), in several rounds above 8 batches. The
+  prompts ask for spoiler-free points in the interface language. Only the Ollama server in `llm_url` gets the
+  comments. Nothing runs while `llm_url`/`llm_model` are empty – the jobs stay `queued`.
 
 ### Full-text search (`db_search.py`)
 
@@ -433,10 +462,16 @@ reading position over (for a new story) and removes the preview. Previews unopen
 | PATCH | `/api/stories/<id>` | `{favorite?, read_state?, progress_chapter?, progress_pos?, device?, my_rating? (1–5, 0/null = none), my_note?, opened?}` → `{ok}` |
 | DELETE | `/api/stories/<id>` | → `{ok}`; 404 |
 | POST | `/api/stories/<id>/alias` | `{site, sid, url}` → `{ok, added}`; 404 |
-| POST | `/api/stories/<id>/checked` | `{remote_chapters?, error?, series?, series_info?}` → `{ok}`; 404 |
+| POST | `/api/stories/<id>/checked` | `{remote_chapters?, error?, series?, series_info?, stats?}` → `{ok}`; 404 |
+| GET | `/api/stories/<id>/reception` | → `{metrics, history, comments: {count, by_author, readers, fetched_at, per_chapter}, analysis, llm}` |
+| POST | `/api/stories/<id>/reception` | `{action: "request"\|"reanalyze"}` → evaluation state; 404 `no_comments` for reanalyze without comments |
+| DELETE | `/api/stories/<id>/reception` | forget comments and evaluation → `{ok}` |
+| POST | `/api/stories/<id>/comments` | `{site, comments: [{cid?, parent?, chapter?, author?, user?, posted?, text}], complete}` → `{added, total, status}`; or `{error}` → `{ok}` |
+| GET | `/api/reception/queue` | `?limit=1` → `{items: [{id, site, sid, title, …}], max_pages}` (comments to load) |
+| GET | `/api/llm/models` | `?url=` (optional) → `{ok, models: [{name, size}], error?}` – Ollama connection test |
 | POST | `/api/lookup/bulk` | `{items:[{site, sid}]}` → `{found:{"site:sid": {id, site, chapter_count, via}}}` (max. 5000) |
 | PATCH | `/api/settings` | changed settings → all settings; 400 for unknown key / invalid value |
-| POST | `/api/crawl/report` | `{started, finished, checked, updated, errors, paused, version, searches}` → `{ok}` |
+| POST | `/api/crawl/report` | `{started, finished, checked, updated, errors, paused, version, searches, comments}` → `{ok}` |
 | GET | `/api/taste` | → `{taste, choices: {categories, ratings, warnings, slash_words}}` (taste profile, see “Discover”) |
 | PUT | `/api/taste` | taste profile (partial is fine, gets completed/validated) → `{taste}` |
 | POST | `/api/discover/plan` | `{specs: [spec, …]}` → `{requests: [{url, site, pages, spec}]}`; 400 for an invalid spec |
@@ -574,8 +609,8 @@ An alarm every 5 minutes calls `crawler.run()`. Automatic runs wait until the qu
 the popup always runs.
 
 1. `GET /api/crawl/queue?limit=40` – the server returns what is due.
-2. Each story is fetched (4–8 s pause in between) and reported via `POST …/checked`. For AO3, outdated series
-   pages are loaded along with it.
+2. Each story is fetched (4–8 s pause in between) and reported via `POST …/checked`, with the public numbers
+   (`stats`). For AO3, outdated series pages are loaded along with it.
 3. New chapters go into the queue (or are only reported if `crawl_auto_download` is off).
 4. On Cloudflare there is first one silent recovery attempt per site and run (see “Cloudflare recovery”
    above); if it works, the story is checked again right away. Otherwise – and on rate limits – the site is
@@ -584,7 +619,13 @@ the popup always runs.
 5. One due saved search (`GET /api/searches/due?limit=1`) is loaded like on the Discover page (non-interactive
    Cloudflare recovery) and handed to `POST /api/discover/filter` with `context: "check"`; new hits → a
    notification `fs-search-<id>-…` that opens `/discover?search=<id>`. Skipped while its site is paused.
-6. `POST /api/crawl/report` and a notification if needed.
+6. Reception: one story whose comments were asked for (`GET /api/reception/queue?limit=1`) – `loadComments`
+   loads them page by page (AO3: `/comments/show_comments?work_id=…&page=…` with `X-Requested-With`, the light
+   JavaScript answer AO3's own script gets; if that fails the work page with `show_comments=true&view_full_work=true`;
+   FF.net: `/r/<sid>/0/<page>/`; at most `reception_max_pages`, 2.5–4 s apart) and sends them to `POST …/comments`.
+   Rate limit/Cloudflare pause the site; other errors are reported (`{error}`). The reader triggers the same
+   directly through the message `comments`.
+7. `POST /api/crawl/report` and a notification if needed.
 
 ### Messages to the background script
 

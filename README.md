@@ -112,6 +112,10 @@ Fanshelf has two parts that work together:
 - **Statistics:** size of the library, words and estimated reading time, how much you have read, disk space,
   your favorite pairings / authors / fandoms / genres / characters (weighted by what you read, rate and
   favorite), status and composition, top lists, a timeline, records and the crawler state.
+- **How readers receive a story:** kudos, hits, comments and bookmarks (AO3) or reviews, favs and follows (FF.net)
+  are tracked over time; a 👍 badge compares a story's approval with the rest of your library. On request a
+  **local language model (Ollama)** reads all comments/reviews and sums up what readers praise and criticise –
+  spoiler-free, and nothing leaves your network.
 - **Import** your existing lists: AO3 *History* and *Marked for Later*, FF.net *Favorites* and *Follows* –
   with reading state, favorites and shelves, downloading whatever is missing.
 - **Discover:** suggestions that leave out everything you already have:

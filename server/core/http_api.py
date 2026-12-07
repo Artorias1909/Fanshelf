@@ -15,7 +15,7 @@ from http.server import BaseHTTPRequestHandler
 from pathlib import Path
 from urllib.parse import parse_qs, quote, urlparse
 
-from . import VERSION, auth, backup, opds, security, taste, updates
+from . import VERSION, auth, backup, opds, reception_llm, security, taste, updates
 from .epub import build_epub, safe_filename
 from .errors import NotFound
 from .db import Library
@@ -491,10 +491,63 @@ class Handler(BaseHTTPRequestHandler):
 
     @route("POST", r"/api/stories/(\d+)/checked")
     def story_checked(self, story_id, query):
-        """Crawler check result: chapter count online, error, series."""
+        """Crawler check result: chapter count online, error, series, public numbers (``stats``)."""
         p = self._json_body()
-        ok = self.lib.mark_checked(story_id, p.get("remote_chapters"), p.get("error"), p.get("series"), p.get("series_info"))
+        ok = self.lib.mark_checked(story_id, p.get("remote_chapters"), p.get("error"), p.get("series"), p.get("series_info"),
+                                   p.get("stats"))
         self._send(200 if ok else 404, {"ok": ok})
+
+    # ------------------------------------------------------------------ reception (core/db_reception.py)
+    @route("GET", r"/api/stories/(\d+)/reception")
+    def story_reception(self, story_id, query):
+        """Public numbers (with comparison and history), stored comments and the LLM evaluation of a story."""
+        if self.lib.get_story(story_id) is None:
+            raise NotFound()
+        self._send(200, self.lib.story_reception(story_id))
+
+    @route("POST", r"/api/stories/(\d+)/reception")
+    def story_reception_request(self, story_id, query):
+        """``{action: "request"}`` – load the comments (the extension does it) and evaluate them;
+        ``{action: "reanalyze"}`` – evaluate the stored comments again."""
+        action = self._json_body().get("action") or "request"
+        state = self.lib.reanalyze(story_id) if action == "reanalyze" else self.lib.request_reception(story_id)
+        if state is None:
+            raise NotFound("nothing to evaluate", "no_comments")
+        self._send(200, state)
+
+    @route("DELETE", r"/api/stories/(\d+)/reception")
+    def story_reception_delete(self, story_id, query):
+        """Forget the stored comments and the evaluation."""
+        self._send(200, {"ok": self.lib.delete_comments(story_id)})
+
+    @route("POST", r"/api/stories/(\d+)/comments")
+    def story_comments(self, story_id, query):
+        """From the extension: comments/reviews ``{site, comments: [...], complete}`` or ``{error}``."""
+        p = self._json_body()
+        if p.get("error"):
+            self._send(200, {"ok": self.lib.reception_failed(story_id, p["error"])})
+            return
+        res = self.lib.store_comments(story_id, p.get("site"), p.get("comments") or [], p.get("complete", True))
+        if res is None:
+            raise NotFound()
+        self._send(200, res)
+
+    @route("GET", r"/api/reception/queue")
+    def reception_queue(self, query):
+        """For the extension's crawler: stories whose comments are to be loaded."""
+        limit = max(1, min(5, int((query.get("limit") or ["1"])[0])))
+        self._send(200, {"items": self.lib.reception_queue(limit), "max_pages": self.lib.get_settings()["reception_max_pages"]})
+
+    @route("GET", r"/api/llm/models")
+    def llm_models(self, query):
+        """Models of the Ollama server (``?url=`` to try an address before saving it) – also a connection test."""
+        url = (query.get("url") or [""])[0] or self.lib.get_settings()["llm_url"]
+        if not url.startswith(("http://", "https://")):
+            raise ValueError("no Ollama address set")
+        try:
+            self._send(200, {"ok": True, "models": reception_llm.ollama_models(url)})
+        except reception_llm.LLMError as e:
+            self._send(200, {"ok": False, "error": str(e), "models": []})
 
     @route("POST", r"/api/lookup/bulk")
     def lookup_bulk(self, query):
@@ -507,6 +560,7 @@ class Handler(BaseHTTPRequestHandler):
         cfg = self.lib.update_settings(self._json_body())
         if LAN is not None:
             LAN.apply(cfg)
+        self.lib._reception_wake()          # an LLM may just have been set up → queued evaluations start
         self._send(200, cfg)
 
     # ------------------------------------------------------------------ shelves
@@ -693,7 +747,7 @@ class Handler(BaseHTTPRequestHandler):
         """Store the report of a crawler run."""
         p = self._json_body()
         self.lib.set_state("crawl_report", {k: p.get(k) for k in
-                                            ("started", "finished", "checked", "updated", "errors", "paused", "version", "searches")})
+                                            ("started", "finished", "checked", "updated", "errors", "paused", "version", "searches", "comments")})
         self.lib.set_state("extension_seen", time.time())
         self._send(200, {"ok": True})
 

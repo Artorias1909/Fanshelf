@@ -266,7 +266,8 @@
           title: t("card.authorTitle", { name: a.name }) }, a.pseud ? `${a.pseud} (${a.name})` : a.name)]),
         Authors.parse(s).length ? "" : (s.author || "")),
       summary,
-      details(s, rows));
+      details(s, rows),
+      s.id && typeof Reception !== "undefined" ? Reception.box(s) : null);
   }
 
   /** Key facts in one line; the full table folds out under "Details" (open/closed is remembered). */

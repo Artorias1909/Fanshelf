@@ -44,14 +44,15 @@ class CrawlMixin:
     def crawl_queue(self, limit=40, now=None):
         """Due stories, longest unchecked first.
 
-        AO3 stories without series info (saved before 2.3) are due once, immediately.
+        AO3 stories without series info (saved before 2.3) are due once, immediately; stories whose public numbers
+        (kudos, hits …) were never read or are older than ``reception_stats_days`` too (``stats_due``).
         Returns ``{total_due, items, series_fetched, series_max_age}``."""
         now = now or time.time()
         cfg = self.get_settings()
         with self.lock:
             rows = self.conn.execute(
                 "SELECT id, site, sid, url, title, status, updated, chapter_count, last_checked, "
-                "fetched_at, series_checked, removed_at FROM stories ORDER BY COALESCE(last_checked, fetched_at) ASC").fetchall()
+                "fetched_at, series_checked, removed_at, stats_checked FROM stories ORDER BY COALESCE(last_checked, fetched_at) ASC").fetchall()
         due = []
         for r in rows:
             r = dict(r)
@@ -59,19 +60,21 @@ class CrawlMixin:
                 due.append(r)
                 continue
             interval = self.check_interval(r, cfg, now)
-            if interval is None:
-                continue
             last = r["last_checked"] if r["last_checked"] is not None else r["fetched_at"]
-            if last + interval <= now:
+            if (interval is not None and last + interval <= now) or self.stats_due(r, cfg, now):
                 due.append(r)
         return {"total_due": len(due), "items": due[:limit], "series_fetched": self.series_fetched(),
                 "series_max_age": SERIES_MAX_AGE}
 
-    def mark_checked(self, story_id, remote_chapters=None, error=None, series=None, series_info=None):
-        """Store the result of a check. ``False`` if the story doesn't exist (anymore)."""
+    def mark_checked(self, story_id, remote_chapters=None, error=None, series=None, series_info=None, stats=None):
+        """Store the result of a check (``stats``: public numbers, see db_reception). ``False`` if the story
+        doesn't exist (anymore)."""
         with self.lock, self.conn:
-            if not self.conn.execute("SELECT 1 FROM stories WHERE id=?", (story_id,)).fetchone():
+            row = self.conn.execute("SELECT site FROM stories WHERE id=?", (story_id,)).fetchone()
+            if not row:
                 return False   # e.g. deleted meanwhile – store nothing (would be a foreign key error)
+            if stats and not error:
+                self._record_stats(story_id, row["site"], stats, remote_chapters)
             if series is not None or series_info:
                 self._store_series(story_id, series, series_info)
             now = time.time()

@@ -26,6 +26,10 @@ wishlist      Story links to fetch later ("Vormerken"); an extension downloads t
 preview_stories   Stories open in the reader but not saved ("read before saving", see ``db_preview.py``):
               metadata (JSON), chapter titles, reading position; removed when saved or after 14 days unopened.
 preview_chapters  Their chapters loaded so far (sanitized), key ``(site, sid, idx)``.
+story_stats   Public numbers over time (AO3 kudos/hits/comments/bookmarks, FF.net reviews/favs/follows), one row per
+              change – see ``db_reception.py``.
+reception_comments  Readers' comments (AO3) and reviews (FF.net) of a story, loaded by the extension on request.
+reception_analysis  Local LLM evaluation of those comments (state, result JSON) – see ``reception_llm.py``.
 chapters_fts  Full-text index of the chapters (FTS5, only if SQLite supports it – see ``db_search.py``).
 
 JSON columns
@@ -193,6 +197,42 @@ CREATE TABLE IF NOT EXISTS preview_chapters (
     words  INTEGER DEFAULT 0,
     PRIMARY KEY (site, sid, idx)
 );
+CREATE TABLE IF NOT EXISTS story_stats (
+    story_id   INTEGER NOT NULL REFERENCES stories(id) ON DELETE CASCADE,
+    at         REAL NOT NULL,                   -- when these numbers were read
+    site       TEXT NOT NULL,                   -- the site the numbers come from
+    chapters   INTEGER,                         -- chapters online at that time
+    kudos      INTEGER, hits INTEGER, comments INTEGER, bookmarks INTEGER,   -- AO3
+    reviews    INTEGER, favs INTEGER, follows INTEGER,                       -- FF.net
+    PRIMARY KEY (story_id, at)
+);
+CREATE TABLE IF NOT EXISTS reception_comments (
+    story_id   INTEGER NOT NULL REFERENCES stories(id) ON DELETE CASCADE,
+    site       TEXT NOT NULL,
+    cid        TEXT NOT NULL,                   -- AO3 comment ID, FF.net: hash of author/time/text
+    parent     TEXT,                            -- AO3: the comment this one answers
+    chapter    INTEGER,                         -- 1-based, NULL = unknown / the whole work
+    author     TEXT,
+    by_author  INTEGER DEFAULT 0,               -- written by the story's author (replies)
+    posted     TEXT,
+    text       TEXT NOT NULL,                   -- plain text
+    fetched_at REAL NOT NULL,
+    PRIMARY KEY (story_id, site, cid)
+);
+CREATE TABLE IF NOT EXISTS reception_analysis (
+    story_id     INTEGER PRIMARY KEY REFERENCES stories(id) ON DELETE CASCADE,
+    status       TEXT NOT NULL,                 -- requested | queued | running | done | error
+    requested_at REAL,
+    comments_at  REAL,                          -- when the comments were last loaded
+    progress     TEXT,                          -- "3/12" while running
+    result       TEXT,                          -- JSON (see reception_llm.analyze)
+    model        TEXT,
+    used         INTEGER,                       -- comments that went into the evaluation
+    total        INTEGER,                       -- comments stored at that time
+    base_comments INTEGER,                      -- public comment/review count at that time (for re-evaluation)
+    error        TEXT,
+    finished_at  REAL
+);
 CREATE TABLE IF NOT EXISTS chapters (
     story_id INTEGER NOT NULL REFERENCES stories(id) ON DELETE CASCADE,
     idx      INTEGER NOT NULL,
@@ -215,6 +255,7 @@ MIGRATIONS = {
     "removed_at": "REAL",          # since when deleted online (crawler got "not found"), otherwise NULL
     "progress_at": "REAL",         # when the reading progress was last set (for syncing between devices)
     "progress_device": "TEXT",     # on which device (e.g. "Fanshelf", "KOReader (Pixel 8)")
+    "stats_checked": "REAL",       # when the public numbers (kudos, hits …) were last read
 }
 
 #: Indexes for queries that don't go through a primary key.
@@ -224,6 +265,7 @@ CREATE INDEX IF NOT EXISTS idx_story_series_series ON story_series(series_id);
 CREATE INDEX IF NOT EXISTS idx_shelf_stories_story ON shelf_stories(story_id);
 CREATE INDEX IF NOT EXISTS idx_bookmarks_story     ON bookmarks(story_id);
 CREATE INDEX IF NOT EXISTS idx_kosync_docs_story   ON kosync_docs(story_id);
+CREATE INDEX IF NOT EXISTS idx_reception_status    ON reception_analysis(status);
 """
 
 
