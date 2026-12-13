@@ -290,6 +290,21 @@ class ServerTest(unittest.TestCase):
         for i in ids:
             self.req("DELETE", f"/api/stories/{i}")
 
+    def test_bulk_delete(self):
+        """"Delete all filtered": many stories in one request, unknown IDs ignored, chapters and search entries gone."""
+        ids = [self._story(str(882000 + i), ["Löschtext Kapitel"], title=f"Bulk {i}") for i in range(5)]
+        keep = self._story("882099", ["Bleibt"], title="Bulk bleibt")
+        st, raw, _ = self.req("POST", "/api/stories/delete", {"ids": ids + [999999, "x", True]})
+        self.assertEqual((st, json.loads(raw)["deleted"]), (200, 5))
+        left = {s["id"] for s in json.loads(self.req("GET", "/api/stories")[1])}
+        self.assertFalse(set(ids) & left)
+        self.assertIn(keep, left)
+        self.assertEqual(self.req("GET", f"/api/stories/{ids[0]}/chapters/0")[0], 404)
+        for bad in ({}, {"ids": []}, {"ids": "1"}, {"ids": list(range(1, 20002))}):
+            self.assertEqual(self.req("POST", "/api/stories/delete", bad)[0], 400, bad)
+        self.assertEqual(self.req("POST", "/api/stories/delete", {"ids": [keep]}, token=False)[0], 401)
+        self.req("DELETE", f"/api/stories/{keep}")
+
     def test_full_flow(self):
         st, raw, _ = self.req("POST", "/api/stories", SAMPLE)
         self.assertEqual(st, 200, raw)

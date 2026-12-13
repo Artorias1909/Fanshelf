@@ -400,3 +400,14 @@ class Library(MaintenanceMixin, SeriesMixin, CrawlMixin, StatsMixin, UserMixin, 
             self._fts_remove_story(story_id)
             cur = self.conn.execute("DELETE FROM stories WHERE id=?", (story_id,))
         return cur.rowcount > 0
+
+    def delete_stories(self, ids):
+        """Delete many stories in one transaction (library: "delete all filtered"). → number deleted.
+        Unknown IDs are ignored; all or nothing if something goes wrong."""
+        ids = sorted({int(i) for i in ids if isinstance(i, int) and not isinstance(i, bool) and i > 0})
+        deleted = 0
+        with self.lock, self.conn:
+            for story_id in ids:
+                self._fts_remove_story(story_id)
+                deleted += self.conn.execute("DELETE FROM stories WHERE id=?", (story_id,)).rowcount
+        return deleted

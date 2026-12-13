@@ -405,6 +405,13 @@ Sorting stays next to the Filter button: **Recently added**, **Recently read**, 
 
 The counter shows e.g. *120 of 165 stories · 9,800,000 words*.
 
+**Deleting many stories at once:** narrow the library with filters or the search (e.g. an author you don't
+like, or a whole fandom). Next to the count **🗑 Delete all N** appears; the dialog lists what will be deleted
+and warns about favorites and well-rated stories. From 20 stories on, type the number to confirm. With a fandom
+filter you can tick **Also hide … in Discover** so no suggestions from it show up anymore. Deleting can't be
+undone – only through a backup. The button never appears without a filter, so the whole library can't be
+deleted by accident.
+
 ### 10.3 A story card
 
 Each card shows title, author, fandom, rating, tags, summary (click to expand), chapters, words and status.

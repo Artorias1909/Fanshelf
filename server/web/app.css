@@ -635,3 +635,9 @@ body.previewing #r-save { white-space: nowrap; }
 /* download queue: excluded stories */
 .pop-blocked { border-top: 1px solid var(--line); padding: .4rem .6rem .6rem; }
 .pop-blocked .pop-list { margin-top: .3rem; }
+/* delete all filtered */
+.del-preview { margin: .3rem 0 .6rem; padding-left: 1.1rem; max-height: 12rem; overflow: auto; font-size: .92em; }
+#del-dlg .field { display: grid; gap: .3rem; margin: .6rem 0; }
+.btn.danger-solid { background: #c0392b; border-color: #c0392b; color: #fff; }
+.btn.danger-solid:disabled { opacity: .45; cursor: not-allowed; }
+#del-filtered { margin-left: .4rem; }

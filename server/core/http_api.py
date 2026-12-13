@@ -482,6 +482,14 @@ class Handler(BaseHTTPRequestHandler):
         ok = self.lib.delete_story(story_id)
         self._send(200 if ok else 404, {"ok": ok})
 
+    @route("POST", r"/api/stories/delete")
+    def stories_delete(self, query):
+        """Delete many stories at once: ``{ids: [1, 2, …]}`` (max. 20000) → ``{deleted}``."""
+        ids = self._json_body().get("ids")
+        if not isinstance(ids, list) or not ids or len(ids) > 20000:
+            raise ValueError("ids: 1–20000 story IDs expected")
+        self._send(200, {"deleted": self.lib.delete_stories(ids)})
+
     @route("POST", r"/api/stories/(\d+)/alias")
     def story_alias(self, story_id, query):
         """Link a further version (other archive) to a story."""

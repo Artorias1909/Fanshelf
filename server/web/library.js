@@ -433,6 +433,58 @@
     if (e.submitter && e.submitter.value === "save" && noteStory) patch(noteStory, { my_note: $("note-text").value.trim() || null });
   });
 
+  // ---------------------------------------------------------------- delete all filtered
+  let delList = [];
+  const delNeedsTyping = () => delList.length >= 20;
+  function delReady() {
+    $("del-go").disabled = delNeedsTyping() && $("del-type").value.replace(/\D/g, "") !== String(delList.length);
+  }
+  $("del-type").addEventListener("input", delReady);
+  $("del-filtered").addEventListener("click", () => {
+    delList = filtered();
+    if (!delList.length) return;
+    const what = [...$("f-chips").children].map(c => c.firstChild.textContent.trim());
+    if ($("q").value.trim()) what.push(`„${$("q").value.trim()}“`);
+    $("del-what").textContent = what.join(" · ");
+    $("del-count").textContent = t("del.count", { n: fmtNum(delList.length), words: fmtNum(delList.reduce((a, s) => a + s.words, 0)) });
+    const shown = delList.slice(0, 8).map(s => h("li", {}, s.title, h("span", { class: "muted" }, ` – ${s.author || "?"}`)));
+    if (delList.length > 8) shown.push(h("li", { class: "muted" }, t("del.more", { n: fmtNum(delList.length - 8) })));
+    $("del-preview").replaceChildren(...shown);
+    const favs = delList.filter(s => s.favorite || (s.my_rating || 0) >= 4).length;
+    $("del-warn").hidden = !favs;
+    $("del-warn").textContent = t("del.favWarn", { n: favs });
+    const fandom = $("f-fandom").value;
+    $("del-taste-row").hidden = !fandom;
+    $("del-taste").checked = false;
+    $("del-taste-label").textContent = t("del.taste", { f: fandom });
+    $("del-type-row").hidden = !delNeedsTyping();
+    $("del-type").value = "";
+    $("del-type-label").textContent = t("del.type", { n: delList.length });
+    $("del-go").textContent = t("del.go", { n: fmtNum(delList.length) });
+    delReady();
+    $("del-dlg").showModal();
+    (delNeedsTyping() ? $("del-type") : $("del-go")).focus();
+  });
+  $("del-form").addEventListener("submit", async e => {
+    if (!e.submitter || e.submitter.value !== "delete" || $("del-go").disabled) return;
+    const ids = delList.map(s => s.id), fandom = !$("del-taste-row").hidden && $("del-taste").checked ? $("f-fandom").value : "";
+    let deleted = 0;
+    try {
+      for (let i = 0; i < ids.length; i += 2000) {
+        deleted += (await api("POST", "/api/stories/delete", { ids: ids.slice(i, i + 2000) })).deleted;
+      }
+      if (fandom) {                         // keep the fandom out of Discover too (taste profile)
+        const { taste } = await api("GET", "/api/taste");
+        if (!taste.fandoms.includes(fandom)) await api("PUT", "/api/taste", { fandoms: [...taste.fandoms, fandom] });
+      }
+      toast(t(fandom ? "del.doneTaste" : "del.done", { n: fmtNum(deleted), f: fandom }));
+    } catch (err) {
+      toast(t("err.generic", { e: err.message }) + (deleted ? " · " + t("del.done", { n: fmtNum(deleted) }) : ""));
+    }
+    delList = [];
+    await load();
+  });
+
   // ---------------------------------------------------------------- full-text search
   let ftSeq = 0;
   /** Search in all chapters; shows matches grouped by story instead of the cards. */
@@ -472,8 +524,13 @@
   // ---------------------------------------------------------------- display
   function render() {
     renderChips();
+    $("del-filtered").hidden = true;
     if ($("f-fulltext").checked) return fulltext();
     const list = filtered();
+    // "delete all filtered" – only while a filter or search narrows the list (never the whole library at once)
+    const narrowed = $("f-chips").children.length > 0 || $("q").value.trim() !== "";
+    $("del-filtered").hidden = FS.readonly || !narrowed || !list.length;
+    $("del-filtered").textContent = t("del.button", { n: fmtNum(list.length) });
     authorPanel.render($("f-author").value);
     seriesPanel.render($("f-series").value);
     $("count").textContent = t("lib.count", { n: list.length, total: stories.length, words: fmtNum(list.reduce((a, s) => a + s.words, 0)) });

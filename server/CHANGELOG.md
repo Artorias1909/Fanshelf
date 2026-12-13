@@ -3,7 +3,12 @@
 Server (`workspace_python/Fanshelf`) and extension (`workspace_firefox_addons/Fanshelf`) have their own version
 numbers; where possible they are kept in step (server 4.9.5, extension 4.7.2).
 
-## 4.9.5 (server) / 4.7.2 (extension) – Stop, exclude and empty the download queue
+## 4.9.5 (server) / 4.7.2 (extension) – Delete whole filters, stop/exclude/empty the download queue
+
+- **Delete all filtered stories at once:** as soon as a filter or search narrows the library (an author, a fandom,
+  a pairing, a shelf …), **🗑 Delete all N** appears next to the count. The dialog shows what goes (with a
+  warning about favorites and 4–5-star stories); from 20 stories on you type the number to confirm. With a fandom
+  filter it can also hide the fandom in Discover from now on. Never offered for the unfiltered library.
 
 - **Stop a running download** (■) – in the queue on AO3/FF.net and in Fanshelf. Before, only waiting ones could
   be removed.

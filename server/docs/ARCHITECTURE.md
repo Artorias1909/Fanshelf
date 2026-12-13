@@ -432,6 +432,7 @@ reading position over (for a new story) and removes the preview. Previews unopen
 | POST | `/api/stories` | story object from `parsers.js` (`site, sid, url, title, author, fandoms, chapters:[{title, html}], series?, series_info?, merge_into?, …`) → `{id, created, chapter_count, new_chapters[, kept, kept_site]}`; 400 without chapters / with invalid ID |
 | PATCH | `/api/stories/<id>` | `{favorite?, read_state?, progress_chapter?, progress_pos?, device?, my_rating? (1–5, 0/null = none), my_note?, opened?}` → `{ok}` |
 | DELETE | `/api/stories/<id>` | → `{ok}`; 404 |
+| POST | `/api/stories/delete` | `{ids: [1, 2, …]}` (1–20000) → `{deleted}` – one transaction, unknown IDs ignored |
 | POST | `/api/stories/<id>/alias` | `{site, sid, url}` → `{ok, added}`; 404 |
 | POST | `/api/stories/<id>/checked` | `{remote_chapters?, error?, series?, series_info?}` → `{ok}`; 404 |
 | POST | `/api/lookup/bulk` | `{items:[{site, sid}]}` → `{found:{"site:sid": {id, site, chapter_count, via}}}` (max. 5000) |
