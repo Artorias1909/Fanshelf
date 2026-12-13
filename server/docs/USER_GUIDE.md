@@ -332,6 +332,10 @@ notification sums it up (*saved · skipped · errors*).
 
 On FF.net only the author's own stories are included, not their favorites.
 
+**Only one fandom:** if the author writes in several fandoms, a **Fandom** choice appears under the button after
+the search – pick e.g. *Harry Potter* and only those stories are queued. Fanshelf remembers the choice for the
+next author. In the library's author profile, a click on a fandom chip does the same for **Download all N**.
+
 ### An AO3 series
 
 Open the series page (`archiveofourown.org/series/…`) and click **Download whole series**.

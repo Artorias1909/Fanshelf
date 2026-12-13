@@ -145,7 +145,8 @@ async function createExtension(server, site) {
                queueHidden: q(".queue").hidden, qhead: q(".qlabel").textContent,
                qitems: qs(".qitem").map(li => ({ cls: li.className.replace("qitem ", ""), title: li.querySelector(".qtitle").textContent,
                                                  sub: li.querySelector(".qsub").textContent, btn: li.querySelector(".qbtn") })),
-               qfoot: qs(".qfoot .qbtn") };
+               qfoot: qs(".qfoot .qbtn"), pickHidden: q(".pick").hidden, pick: q(".pick select"),
+               pickOptions: qs(".pick option").map(o => o.textContent) };
     };
     tab.ui = ui;
     tab.close = () => { tabs.delete(tab.id); w.close(); };

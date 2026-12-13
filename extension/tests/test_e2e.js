@@ -20,9 +20,9 @@ const ffnPage = (sid, n, count, title, author) => `<html><head><title>${title} C
 <div class="xcontrast_txt">Sum</div><span class="xgray xcontrast_txt">Rated: Fiction T - English - Chapters: ${count} - Words: 5,000 - Published: <span data-xutime="1600000000">x</span> - id: ${sid}</span></div>
 ${count > 1 ? `<select id="chap_select">${Array.from({ length: count }, (_, i) => `<option>${i + 1}. Kap ${i + 1}</option>`).join("")}</select>` : ""}
 <div id="storytext"><p>${title} Kapitel ${n}</p></div></body></html>`;
-const blurb = (id, title, author, ch, extra = "") => `<li id="work_${id}" class="work blurb group"><div class="header module">
+const blurb = (id, title, author, ch, extra = "", fandom = "Harry Potter - J. K. Rowling") => `<li id="work_${id}" class="work blurb group"><div class="header module">
 <h4 class="heading"><a href="/works/${id}">${title}</a> by <a rel="author" href="/users/${author}/pseuds/${author}">${author}</a></h4>
-<h5 class="fandoms heading"><a class="tag">Harry Potter - J. K. Rowling</a></h5></div>${extra}
+<h5 class="fandoms heading"><a class="tag">${fandom}</a></h5></div>${extra}
 <dl class="stats"><dd class="chapters">${ch}/${ch}</dd></dl></li>`;
 // preview data like on AO3 (rating, pairing, freeform tags, summary)
 const previewHtml = `<ul class="required-tags"><li><span class="rating-explicit rating" title="Explicit"><span class="text">Explicit</span></span></li></ul>
@@ -56,6 +56,8 @@ function page(url) {
       "/works/6007": () => ao3Work(6007, "Other Tale", "Writer B", 3),
       "/works/7001": () => ao3Work(7001, "Quills Erstes", "quill", 4),
       "/works/7002": () => ao3Work(7002, "Quills Zweites", "quill", 2),
+      "/works/8601": () => ao3Work(8601, "HP Eins", "mixed", 1),
+      "/works/8603": () => ao3Work(8603, "HP Zwei", "mixed", 1),
       "/works/8001": () => ao3Work(8001, "Aus dem Verlauf", "leser2", 2),
       "/works/9001": () => ao3Work(9001, "Vorschlag Eins", "fremd", 1),
       "/works/9201": () => ao3Work(9201, "Vorschau AO3", "fremd", 3),
@@ -92,6 +94,10 @@ function page(url) {
       return u.searchParams.get("page") === "2"
         ? { status: 200, body: authorPage([blurb(3003, "Shared Tale", "writer", 4)], null, 3) }
         : { status: 200, body: authorPage([blurb(1001, "Altes Werk", "writer", 2), blurb(1002, "Neues Werk", "writer", 3)], "/users/writer/works?page=2", 3) };
+    }
+    if (u.pathname === "/users/mixed/works") {
+      return { status: 200, body: authorPage([blurb(8601, "HP Eins", "mixed", 1), blurb(8602, "Naruto Eins", "mixed", 1, "", "Naruto"),
+        blurb(8603, "HP Zwei", "mixed", 1, "", "Harry Potter (Movies)")], null, 3) };
     }
     if (u.pathname === "/users/quill/works") {
       return { status: 200, body: authorPage([blurb(7001, "Quills Erstes", "quill", 4), blurb(7002, "Quills Zweites", "quill", 2, previewHtml)], null, 2) };
@@ -257,6 +263,25 @@ lib.upsert_story(dict(site="ao3", sid="7001", url="https://archiveofourown.org/w
     assert.strictEqual(note.message, "1 gespeichert · 1 übersprungen · 0 Fehler");
     await until(() => tF.ui().qitems.some(i => i.cls === "skipped" && i.sub.includes("anderen Seite")));
     console.log("✓ AO3 author download: pagination, existing ones recognized, crosspost skipped + linked, summary notification");
+
+    // ================= 4b) author download limited to one fandom =================
+    assert.strictEqual(tF.ui().pickHidden, true, "one fandom only → no choice");
+    const tM = await ext.openTab(`${AO3}/users/mixed/works`, authorPage([], null, 0));
+    await until(() => tM.ui() && tM.ui().label === "Alle Geschichten von mixed", 4000, "author button");
+    tM.ui().main.click();
+    await until(() => tM.ui().label === "3 zur Warteschlange", 5000, "scan mixed");
+    assert.strictEqual(tM.ui().pickHidden, false, "fandom choice shown");
+    assert.strictEqual(JSON.stringify(tM.ui().pickOptions), '["Alle Fandoms (3)","Harry Potter (2)","Naruto (1)"]');
+    const sel = tM.ui().pick;
+    sel.value = "Harry Potter"; sel.dispatchEvent(new sel.ownerDocument.defaultView.Event("change"));
+    await until(() => tM.ui().label === "2 zur Warteschlange", 2000, "filtered to the fandom");
+    tM.ui().main.click();
+    await until(() => tM.ui().label === "2 Geschichten eingereiht", 3000);
+    assert.strictEqual(tM.ui().pickHidden, true);
+    await ext.bg.queue.whenIdle(); await sleep(30);
+    const mixedJobs = (await ext.bgSend({ type: "queueState" })).jobs.filter(j => j.sid.startsWith("860")).map(j => j.sid).sort();
+    assert.strictEqual(JSON.stringify(mixedJobs), '["8601","8603"]', "only the Harry Potter stories queued");
+    console.log("✓ AO3 author download limited to one fandom (choice under the button, AO3 name variants merged)");
 
     // ================= 5) FF.net author download + series =================
     const tG = await ext.openTab(`${FFN}/u/77/Ffn-Writer`, site(`${FFN}/u/77/Ffn-Writer`).body);

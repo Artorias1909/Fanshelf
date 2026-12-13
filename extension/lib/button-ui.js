@@ -95,6 +95,9 @@
       font-size: 14px; line-height: 1; }
     .x:hover { background: #f1ebe1; color: #26221d; }
 
+    .pick { display: flex; align-items: center; gap: 6px; padding: 7px 8px 2px; font-size: 13px; color: #5b5147; }
+    .pick select { flex: 1; min-width: 0; font: inherit; color: #26221d; background: #fff; border: 1px solid #d9cfc0;
+      border-radius: 8px; padding: 4px 6px; }
     .info { overflow: hidden; max-height: 0; opacity: 0; transition: max-height .35s ease, opacity .3s, padding .35s;
       padding: 0 8px; font-size: 12.5px; color: #6f665c; display: flex; justify-content: space-between; gap: 8px; }
     .info.show { max-height: 90px; opacity: 1; padding: 7px 8px 3px; }
@@ -177,6 +180,8 @@
     const actionBtn = mk("button", "side action", { type: "button" }); actionBtn.hidden = true;
     const xBtn = mk("button", "x", { type: "button" }); xBtn.textContent = "✕";
     row.append(mainBtn, actionBtn, openLink, xBtn);
+    const pickEl = mk("label", "pick"); pickEl.hidden = true;
+    pickEl.append(mk("span", "pick-label"), mk("select", "pick-select"));
     const infoEl = mk("div", "info");
     infoEl.append(mk("span", "left"), mk("span", "right"));
     const queueEl = mk("div", "queue"); queueEl.hidden = true;
@@ -186,12 +191,15 @@
     const qmini = mk("div", "qmini"); qmini.append(mk("i"));
     const qbody = mk("div", "qbody"); qbody.append(mk("ol", "qlist"), mk("div", "qfoot"));
     queueEl.append(qhead, qmini, qbody);
-    box.append(row, infoEl, queueEl);
+    box.append(row, pickEl, infoEl, queueEl);
     root.append(style, box);
     const $ = s => box.querySelector(s);
     const el = { main: $(".main"), fill: $(".fill"), icon: $(".icon"), label: $(".label"), pct: $(".pct"),
                  open: $(".open"), action: $(".action"), x: $(".x"), queue: $(".queue"), qhead: $(".qhead"),
-                 qlabel: $(".qlabel"), qdot: $(".qdot"), qmini: $(".qmini > i"), qlist: $(".qlist"), qfoot: $(".qfoot"), info: $(".info"), left: $(".info .left"), right: $(".info .right") };
+                 qlabel: $(".qlabel"), qdot: $(".qdot"), qmini: $(".qmini > i"), qlist: $(".qlist"), qfoot: $(".qfoot"), info: $(".info"), left: $(".info .left"), right: $(".info .right"),
+                 pick: $(".pick"), pickLabel: $(".pick-label"), pickSelect: $(".pick-select") };
+    let onPick = null;
+    el.pickSelect.addEventListener("change", () => onPick && onPick(el.pickSelect.value));
     el.main.addEventListener("click", () => { if (!el.main.disabled) onClick(); });
     el.x.addEventListener("click", () => { host.remove(); onHide && onHide(); });
     document.body.appendChild(host);
@@ -236,6 +244,15 @@
       setOpen(url) { el.open.hidden = !url; if (url) el.open.href = url; },
       setAction(label, fn) {
         el.action.hidden = !label; el.action.textContent = label || ""; el.action.onclick = fn || null;
+      },
+      /** Choice under the button (e.g. the fandom on author pages). options [{value, label}], null hides it. */
+      choice(label, options, value, onChange) {
+        el.pick.hidden = !options;
+        onPick = options ? onChange : null;
+        if (!options) return;
+        el.pickLabel.textContent = label;
+        el.pickSelect.replaceChildren(...options.map(o => { const op = mk("option", "", { value: o.value }); op.textContent = o.label; return op; }));
+        el.pickSelect.value = value;
       },
       /** Base state without text (e.g. before the bulk view on author/series pages is shown). */
       reset() { this.idle("save", "", "", ""); },

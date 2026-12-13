@@ -18,7 +18,7 @@
   let qstate = { jobs: [], queued: 0, running: 0 }, queueOpen = false;
   let lookupInfo = null, lastMsg = "", holdUntil = 0, serverOld = null;
   const shownDone = new Set(), dismissedErr = new Set();
-  const bulk = { phase: "idle", toAdd: [], msg: "" };
+  const bulk = { phase: "idle", toAdd: [], all: [], fandom: "", msg: "" };
 
   // ---------------------------------------------------------------- messages from the background
   FanshelfMsg.listen(msg => {
@@ -187,9 +187,32 @@
     return t("bulk.author", { name });
   }
 
+  /** "Harry Potter - J. K. Rowling" / "Harry Potter (Movies)" → "Harry Potter" (AO3 and FF.net name it alike). */
+  const fandomName = f => String(f || "").split(/\s[-–]\s|\s\(/)[0].trim();
+  const inFandom = (it, f) => !f || (it.fandoms || []).some(x => fandomName(x) === f);
+
+  /** After a scan on an author page: choose a fandom – only its stories are queued (remembered for next time). */
+  function offerFandoms() {
+    const counts = new Map();
+    for (const it of bulk.all) new Set((it.fandoms || []).map(fandomName).filter(Boolean)).forEach(f => counts.set(f, (counts.get(f) || 0) + 1));
+    if (list.kind === "series" || counts.size < 2) { bulk.toAdd = bulk.all; return ui.choice(null); }
+    const options = [{ value: "", label: t("bulk.allFandoms", { n: bulk.all.length }) },
+      ...[...counts].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([f, n]) => ({ value: f, label: `${f} (${n})` }))];
+    const pick = counts.has(bulk.fandom) ? bulk.fandom : "";
+    const apply = f => {
+      bulk.fandom = f;
+      bulk.toAdd = bulk.all.filter(it => inFandom(it, f));
+      ui.bulk(t("bulk.add", { n: bulk.toAdd.length }), bulk.msg, "layers");
+      browser.storage.local.set({ bulkFandom: f }).catch(() => {});
+    };
+    ui.choice(t("bulk.fandom"), options, pick, apply);
+    apply(pick);
+  }
+
   /** Author/series page in the idle state: "All stories by …" or "Download whole series". */
   function renderBulkIdle() {
     bulk.phase = "idle";
+    ui.choice(null);
     ui.reset();
     ui.bulk(bulkLabel(), bulk.msg, list.kind === "series" ? "layers" : "users");
   }
@@ -224,11 +247,16 @@
       return ui.idle("saved", t("bulk.none"), t("bulk.rescan"), bulk.msg);
     }
     bulk.phase = "ready";
+    bulk.all = bulk.toAdd;
+    bulk.fandom = (await browser.storage.local.get("bulkFandom").catch(() => ({}))).bulkFandom || "";
     ui.bulk(t("bulk.add", { n: bulk.toAdd.length }), bulk.msg, "layers");
+    offerFandoms();
   }
 
   /** Queue the new/updated works found (step 2 of 2). */
   async function addBulk() {
+    if (!bulk.toAdd.length) return;
+    ui.choice(null);
     const res = await send({ type: "enqueue", items: bulk.toAdd, source: "bulk", bulk: true });
     qstate = res.state;
     bulk.phase = "added";
@@ -249,7 +277,7 @@
       if (bulk.phase === "ready") return await addBulk();
       await scan();
     } catch (e) {
-      if (list) bulk.phase = "idle";
+      if (list) { bulk.phase = "idle"; ui.choice(null); }
       ui.error(t("btn.retry"), errorText(e && e.kind, e && e.message));
     }
   }

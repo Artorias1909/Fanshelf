@@ -3,7 +3,12 @@
 Server (`workspace_python/Fanshelf`) and extension (`workspace_firefox_addons/Fanshelf`) have their own version
 numbers; where possible they are kept in step (server 4.9.5, extension 4.7.2).
 
-## 4.9.5 (server) / 4.7.2 (extension) – Delete whole filters, stop/exclude/empty the download queue
+## 4.9.5 (server) / 4.7.2 (extension) – Delete whole filters, one fandom of an author, stop/exclude/empty the queue
+
+- **Only one fandom of an author:** on AO3 and FF.net author pages a **Fandom** choice appears under the button
+  after the scan when the author writes in several fandoms (“Harry Potter (12)”, “Naruto (3)” …) – only those
+  stories are queued. AO3 name variants (“Harry Potter - J. K. Rowling”, “Harry Potter (Movies)”) count as one;
+  crossovers count for each of their fandoms. The choice is remembered for the next author.
 
 - **Delete all filtered stories at once:** as soon as a filter or search narrows the library (an author, a fandom,
   a pairing, a shelf …), **🗑 Delete all N** appears next to the count. The dialog shows what goes (with a
