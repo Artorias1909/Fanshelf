@@ -68,8 +68,9 @@ const QueuePopover = (ctx) => {
         h("div", { class: "pm" }, h("div", { class: "pt" }, h("span", { class: `qtag site-${b.site}` }, b.site === "ao3" ? "AO3" : "FFN"), b.title || `#${b.sid}`)),
         h("span", { class: "pa" }, h("button", { class: "qbtn", title: t("dq.unblock"),
           onclick: e => { e.stopPropagation(); call({ type: "queueUnblock", key: b.key }); } }, "↺"))))) : null) : null;
+    const extra = blockedBox ? [blockedBox] : [];   // replaceChildren would print "null"
     if (!jobs.length) {
-      return pop.replaceChildren(h("div", { class: "pop-head" }, h("b", {}, t("dq.title"))), h("p", { class: "muted small pad" }, t("dq.empty")), blockedBox);
+      return pop.replaceChildren(h("div", { class: "pop-head" }, h("b", {}, t("dq.title"))), h("p", { class: "muted small pad" }, t("dq.empty")), ...extra);
     }
     const finished = jobs.filter(j => ORDER[j.status] >= 2);
     const sorted = [...jobs].sort((a, b) => ORDER[a.status] - ORDER[b.status] ||
@@ -84,7 +85,7 @@ const QueuePopover = (ctx) => {
         active && canStop() ? h("button", { class: "btn small danger", onclick: e => { e.stopPropagation();
           if (confirm(t("dq.clearAllAsk"))) call({ type: "queueClearAll" }); } }, t("dq.clearAll")) : null,
         !canStop() && active ? h("span", { class: "muted small" }, t("dq.oldExt")) : null),
-      blockedBox);
+      ...extra);
   }
 
   btn.addEventListener("click", e => { e.stopPropagation(); pop.hidden = !pop.hidden; render(); });
