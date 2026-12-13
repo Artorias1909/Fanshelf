@@ -8,7 +8,7 @@
   if (!app || app.content !== "fanshelf" || !token || !token.content) return;
 
   // only these commands may the app send to the extension
-  const ALLOWED = new Set(["queueState", "enqueue", "queueRemove", "queueRetry", "queueClear", "queueCancel",
+  const ALLOWED = new Set(["queueState", "enqueue", "queueRemove", "queueRetry", "queueClear", "queueCancel", "queueStop", "queueBlock", "queueUnblock", "queueClearAll",
                            "authorWorks", "importSource", "discover", "status",
                            "ffnFandom", "ffnFilters", "ao3Autocomplete", "preview"]);
   const toPage = payload => window.postMessage(JSON.stringify({ source: "fanshelf-ext", ...payload }), location.origin);

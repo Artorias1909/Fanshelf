@@ -280,7 +280,7 @@
         const here = /fanfiction\.net$/.test(location.hostname) ? "ffnet" : "ao3";
         const runningAll = jobs.filter(j => j.status === "running");
         const running = runningAll.find(j => j.site === here) || runningAll[0];
-        const fin = jobs.filter(j => ["done", "error", "skipped"].includes(j.status));
+        const fin = jobs.filter(j => ["done", "error", "skipped", "cancelled"].includes(j.status));
         el.qdot.classList.toggle("idle", !running && !snap.queued);
         el.qlabel.textContent = running || snap.queued
           ? tt("q.headActive", { running: runningAll.length, queued: snap.queued })
@@ -288,14 +288,14 @@
         const p = running && running.progress;
         el.qmini.style.width = p && p.step === "chapter" && p.total ? Math.round(((p.n - 1) / p.total) * 100) + "%" : running ? "15%" : "0";
 
-        const order = { running: 0, queued: 1, error: 2, done: 3, skipped: 4 };
+        const order = { running: 0, queued: 1, error: 2, cancelled: 3, done: 4, skipped: 5 };
         const sorted = [...jobs].sort((a, b) => order[a.status] - order[b.status] ||
           (a.status === "queued" ? a.position - b.position || (a.site < b.site ? -1 : 1) : (b.finishedAt || 0) - (a.finishedAt || 0)));
         el.qlist.replaceChildren(...sorted.map(j => {
           const li = mk("li", "qitem " + j.status);
           const ic = mk("span", "qi");
           ic.append(j.status === "running" ? Object.assign(mk("span", "spinner")) :
-            document.createTextNode({ queued: "•", done: "✓", error: "!", skipped: "–" }[j.status]));
+            document.createTextNode({ queued: "•", done: "✓", error: "!", skipped: "–", cancelled: "■" }[j.status]));
           const mid = mk("div", "qmid");
           const ttl = mk("div", "qtitle");
           const tag = mk("span", "qtag " + j.site); tag.textContent = j.site === "ao3" ? "AO3" : "FFN";
@@ -317,7 +317,9 @@
           const act = mk("span", "");
           const btn = (label, title, fn) => { const b = mk("button", "qbtn", { type: "button", title }); b.textContent = label; b.onclick = fn; return b; };
           if (j.status === "queued") act.append(btn("✕", tt("q.remove"), () => handlers.remove(j.id)));
-          if (j.status === "error") act.append(btn("↻", tt("q.retry"), () => handlers.retry(j.id)));
+          if (j.status === "running") act.append(btn("■", tt("q.stop"), () => handlers.remove(j.id)));
+          if (j.status === "error" || j.status === "cancelled") act.append(btn("↻", tt("q.retry"), () => handlers.retry(j.id)));
+          if (["queued", "running", "error", "cancelled"].includes(j.status)) act.append(btn("⊘", tt("q.block"), () => handlers.block(j.id)));
           if ((j.status === "done" || j.status === "skipped") && j.result && j.result.id) act.append(btn("↗", tt("q.open"), () => handlers.open(j.result.id)));
           li.append(ic, mid, act);
           return li;
@@ -326,6 +328,7 @@
         const fbtn = (label, fn) => { const b = mk("button", "qbtn", { type: "button" }); b.textContent = label; b.onclick = fn; return b; };
         if (snap.queued > 1) foot.push(fbtn(tt("q.cancelAll"), handlers.cancel));
         if (fin.length) foot.push(fbtn(tt("q.clear"), handlers.clear));
+        if (snap.queued + snap.running > 0) foot.push(fbtn(tt("q.clearAll"), handlers.clearAll));
         el.qfoot.replaceChildren(...foot);
       },
       indeterminate(label, msg) {

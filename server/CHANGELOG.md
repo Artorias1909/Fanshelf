@@ -1,7 +1,17 @@
 # Changelog
 
 Server (`workspace_python/Fanshelf`) and extension (`workspace_firefox_addons/Fanshelf`) have their own version
-numbers; where possible they are kept in step (server 4.9.4, extension 4.7.1).
+numbers; where possible they are kept in step (server 4.9.5, extension 4.7.2).
+
+## 4.9.5 (server) / 4.7.2 (extension) – Stop, exclude and empty the download queue
+
+- **Stop a running download** (■) – in the queue on AO3/FF.net and in Fanshelf. Before, only waiting ones could
+  be removed.
+- **Exclude a story** (⊘): stops and removes it, and it is never queued again – neither by a click nor by the
+  crawler – until you allow it again under **Excluded** in Fanshelf's queue (survives Firefox restarts).
+- **Empty queue:** stops every running download and discards everything waiting.
+- **No more endless loops:** a download without any progress for 5 minutes is given up ("stuck"), and the
+  crawler stops re-queueing a story that failed 3 times in a row (a manual click still tries again).
 
 ## 4.9.4 (server) – Pairings
 

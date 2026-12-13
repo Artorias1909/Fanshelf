@@ -299,7 +299,7 @@ dialog form { display: grid; gap: .55rem; }
 .qbtn { border: 0; background: none; color: var(--muted); cursor: pointer; padding: .15rem .4rem; border-radius: 6px;
   font: inherit; text-decoration: none; }
 .qbtn:hover { background: var(--bg); color: var(--text); }
-.pop-foot { display: flex; justify-content: flex-end; gap: .3rem; padding: .5rem .6rem .7rem; }
+.pop-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: .3rem; padding: .5rem .6rem .7rem; }
 @media (max-width: 640px) { .author-head { flex-wrap: wrap; } .tag-group, .oc-row { grid-template-columns: 1fr; gap: .2rem; } }
 
 /* ---------- statistics (/stats) ---------- */
@@ -632,3 +632,6 @@ body.previewing #r-save { white-space: nowrap; }
   .readbar { padding-top: max(.5rem, env(safe-area-inset-top)); }
   body { padding-bottom: env(safe-area-inset-bottom); }
 }
+/* download queue: excluded stories */
+.pop-blocked { border-top: 1px solid var(--line); padding: .4rem .6rem .6rem; }
+.pop-blocked .pop-list { margin-top: .3rem; }

@@ -86,7 +86,7 @@ function world({ solve = "auto" } = {}) {
   env.queue = w.FanshelfQueue.create({
     api, fetchImpl: env.respond, getT: () => w.FanshelfI18n.make("de"), storage, gapMs: [0, 0],
     onChange: snap => { const j = snap.jobs[0]; if (j && j.progress) env.progress.push(j.progress); },
-    recover: env.cf.recover,
+    recover: env.cf.recover, stallMs: 0,      // timers run in time lapse here
   });
   env.w = w;
   return env;

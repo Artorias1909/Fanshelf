@@ -38,6 +38,8 @@
   const activeJobs = () => qstate.jobs.filter(j => j.status === "queued" || j.status === "running");
   const handlers = {
     remove: id => send({ type: "queueRemove", id }),
+    block: id => send({ type: "queueBlock", id }),
+    clearAll: () => send({ type: "queueClearAll" }),
     retry: id => send({ type: "queueRetry", id }),
     clear: () => send({ type: "queueClear" }),
     cancel: () => send({ type: "queueCancel" }),

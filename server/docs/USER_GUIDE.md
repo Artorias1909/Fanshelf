@@ -303,14 +303,18 @@ long FF.net download no longer makes your AO3 downloads wait. **Queued · positi
 
 **On AO3/FF.net pages:** below the button there is a collapsible queue list:
 
-- running job with progress bar,
+- running job with progress bar (■ stops it),
 - waiting jobs (✕ removes one),
 - finished jobs (↗ opens the story in Fanshelf),
-- failed jobs (↻ tries again),
-- **Cancel waiting** and **Clear finished** at the bottom.
+- failed or stopped jobs (↻ tries again),
+- ⊘ **excludes** a story: it is stopped, removed and never queued again – neither by a click nor by the crawler,
+- **Cancel waiting**, **Clear finished** and **Empty queue** (stops everything) at the bottom.
 
 **In the library:** the download icon in the toolbar (**Download queue**) shows the same list; a small badge
-counts the active jobs.
+counts the active jobs. Under **Excluded** you see the excluded stories and can allow them again (↺).
+
+**No endless loops:** a download that makes no progress for 5 minutes is given up (“stuck”), and the crawler
+stops queueing a story that failed 3 times in a row – a click on ↻ or on the page's button still tries again.
 
 The queue survives a browser restart and continues afterwards. When a bulk download is finished, a
 notification sums it up (*saved · skipped · errors*).
