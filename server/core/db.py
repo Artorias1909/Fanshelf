@@ -241,6 +241,7 @@ class Library(MaintenanceMixin, SeriesMixin, CrawlMixin, StatsMixin, UserMixin, 
                 return False
             self.conn.execute("INSERT OR REPLACE INTO aliases (site, sid, story_id, url) VALUES (?,?,?,?)",
                               (site, str(sid), story_id, url or ""))
+            self._wishlist_done(site, sid)   # linked to a saved story → nothing left to fetch
         return True
 
     # ================================================================== writing

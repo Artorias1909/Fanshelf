@@ -118,10 +118,18 @@ class RemoteMixin:
         return {"site": site, "sid": sid, "added": cur.rowcount == 1}
 
     def wishlist(self):
-        with self.lock:
+        """Links still to fetch. Entries that are in the library by now – saved directly or as a crosspost of a
+        story from the other site – are removed (otherwise an extension would queue them again and again)."""
+        with self.lock, self.conn:
             rows = self.conn.execute("SELECT site, sid, url, title, source, added_at, tries, last_error "
                                      "FROM wishlist ORDER BY added_at").fetchall()
-        return [dict(r) for r in rows]
+            out = []
+            for r in rows:
+                if self._resolve(r["site"], r["sid"])[0]:
+                    self._wishlist_done(r["site"], r["sid"])
+                else:
+                    out.append(dict(r))
+        return out
 
     def wishlist_remove(self, site, sid):
         with self.lock, self.conn:

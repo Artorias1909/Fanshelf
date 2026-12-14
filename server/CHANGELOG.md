@@ -20,6 +20,9 @@ numbers; where possible they are kept in step (server 4.9.5, extension 4.7.2).
 - **Exclude a story** (⊘): stops and removes it, and it is never queued again – neither by a click nor by the
   crawler – until you allow it again under **Excluded** in Fanshelf's queue (survives Firefox restarts).
 - **Empty queue:** stops every running download and discards everything waiting.
+- **Fixed: links from “To fetch later” loaded again and again** although the story was already saved from the
+  other site (AO3 ↔ FF.net). Linking a crosspost now takes the link off the list, the list drops entries that are
+  in the library anyway, and the extension removes skipped, stopped, excluded or emptied ones too.
 - **No more endless loops:** a download without any progress for 5 minutes is given up ("stuck"), and the
   crawler stops re-queueing a story that failed 3 times in a row (a manual click still tries again).
 

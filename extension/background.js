@@ -262,6 +262,9 @@ function onJobFinished(job) {
   if (job.source === "wishlist" && job.status === "error") {   // stays on the server's list; tried again later
     api("POST", `/api/wishlist/${job.site}/${job.sid}/failed`, { error: job.error || "error" }).catch(() => {});
   }
+  if (job.source === "wishlist" && job.status === "skipped") {  // already saved (e.g. from the other site): done
+    api("DELETE", `/api/wishlist/${job.site}/${job.sid}`).catch(() => {});
+  }
   if (job.source === "crawler") {
     if (job.status === "done") batch.crawler.push({ id: job.result.id, title: job.title, n: job.result.new_chapters, downloaded: true });
   } else if (job.bulk) {
@@ -302,6 +305,14 @@ const crawler = FanshelfCrawler.create({
 });
 
 // ---------------------------------------------------------------- "to fetch later" (links sent from a phone)
+/** Stopped, excluded or emptied by hand: take those links off the server's "to fetch later" list too –
+ *  otherwise the next tick would queue them again (and again …). */
+function forgetWishes(match) {
+  for (const j of queue._jobs().filter(j => j.source === "wishlist" && match(j))) {
+    api("DELETE", `/api/wishlist/${j.site}/${j.sid}`).catch(() => {});
+  }
+}
+
 /** Put the server's "to fetch later" links into the queue (each tick and after connecting). */
 async function processWishlist() {
   let list;
@@ -537,10 +548,10 @@ const MESSAGES = {
   queueRetry: msg => (queue.retry(msg.id), true),
   queueClear: () => (queue.clearFinished(), true),
   queueCancel: () => (queue.cancelQueued(), true),
-  queueStop: msg => (queue.remove(msg.id), true),
-  queueBlock: msg => (queue.block(msg.id), true),
+  queueStop: msg => (forgetWishes(j => j.id === msg.id), queue.remove(msg.id), true),
+  queueBlock: msg => (forgetWishes(j => j.id === msg.id), queue.block(msg.id), true),
   queueUnblock: msg => (queue.unblock(String(msg.key || "")), true),
-  queueClearAll: () => (queue.clearAll(), true),
+  queueClearAll: () => (forgetWishes(j => j.status === "queued" || j.status === "running"), queue.clearAll(), true),
   authorWorks,
   importSource,
   discover,

@@ -1170,6 +1170,20 @@ class KosyncTest(unittest.TestCase):
         self.assertAlmostEqual(kosync.to_percentage(2, 0.5, [100, 100, 200]), 0.75)
 
 
+class WishlistCleanupTest(unittest.TestCase):
+    def test_entries_already_saved_are_dropped(self):
+        """Older entries whose story got into the library another way (crosspost) leave the list when it is read."""
+        with temp_dir() as d:
+            lib = Library(f"{d}/lib.db")
+            sid = lib.upsert_story(dict(SAMPLE, site="ao3", sid="5151", url="https://archiveofourown.org/works/5151"))["id"]
+            lib.wishlist_add("https://www.fanfiction.net/s/6161/1/")
+            lib.wishlist_add("https://www.fanfiction.net/s/7171/1/")
+            with lib.conn:      # linked without the alias call (as before 4.9.5)
+                lib.conn.execute("INSERT INTO aliases (site, sid, story_id, url) VALUES ('ffnet', '6161', ?, '')", (sid,))
+            self.assertEqual([w["sid"] for w in lib.wishlist()], ["7171"])
+            self.assertEqual(lib.conn.execute("SELECT COUNT(*) FROM wishlist").fetchone()[0], 1)
+
+
 class LibraryUnitTest(unittest.TestCase):
     """Library behaviour without the HTTP server: settings cache, backups without the lock."""
 
@@ -1359,6 +1373,11 @@ class NetworkModeTest(unittest.TestCase):
         sid = j("POST", "/api/stories", story)["id"]
         self.assertEqual(j("GET", "/api/wishlist"), [], "saving removes it from the list")
         self.assertEqual(j("POST", "/api/wishlist", {"url": "https://www.fanfiction.net/s/4242/1/"})["saved_id"], sid)
+        # saved from the OTHER site (crosspost): linking removes it – and so does finding it linked later
+        j("POST", "/api/wishlist", {"url": "https://www.fanfiction.net/s/4343/1/"})
+        j("POST", "/api/wishlist", {"url": "https://archiveofourown.org/works/4444"})
+        j("POST", f"/api/stories/{sid}/alias", {"site": "ffnet", "sid": "4343", "url": "https://www.fanfiction.net/s/4343/1/"})
+        self.assertEqual([w["sid"] for w in j("GET", "/api/wishlist")], ["4444"], "linked crosspost left the list")
         j("POST", "/api/extension/ping", {"device": {"id": "pc-1", "name": "Firefox · Linux", "version": "4.7.0"}})
         self.assertEqual([(d["id"], d["name"]) for d in j("GET", "/api/devices")["devices"]], [("pc-1", "Firefox · Linux")])
         self.assertTrue(j("GET", "/api/devices")["network"])
